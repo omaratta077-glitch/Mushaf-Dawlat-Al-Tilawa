@@ -6,21 +6,21 @@ function toast(s){$('toast').textContent=s;$('toast').style.display='block';clea
 function resize(d){L.size=size=Math.max(21,Math.min(44,size+d));document.body.style.setProperty('--size',size+'px')}
 resize(0);
 const tabs=['المصحف','العلامات','التلاوات','الصلاة','الأذكار'],icons=['▤','☆','▷','◷','۞'];
-function view(m,h){if(observer)observer.disconnect();mode=m;root.innerHTML=h;document.querySelector('nav').innerHTML=tabs.map((t,i)=>`<button class="${(m===5?0:m)===i?'on':''}" onclick="go(${i})"><i>${icons[i]}</i>${t}</button>`).join('');scrollTo(0,0)}
-function go(i){[home,bookmarks,audio,prayer,dhikr][i]()}
-function back(){if(mode||$('find')?.value){home();return true}return false}
+function legacyView(m,h){if(observer)observer.disconnect();mode=m;root.innerHTML=h;document.querySelector('nav').innerHTML=tabs.map((t,i)=>`<button class="${(m===5?0:m)===i?'on':''}" onclick="go(${i})"><i>${icons[i]}</i>${t}</button>`).join('');scrollTo(0,0)}
+function oldGo(i){[home,bookmarks,audio,prayer,dhikr][i]()}
+function oldBack(){if(mode||$('find')?.value){home();return true}return false}
 const norm=s=>s.replace(/[أإآٱ]/g,'ا').replace(/[ى]/g,'ي').replace(/[ـ\u064b-\u065f\u0670\u06d6-\u06ed]/g,'').replace(/\s+/g,' ').trim();
 const idx=Q.map(s=>s.verses.map(v=>norm(v.text)));
 function home(){
  let [n,a]=get('last',[1,1]);
- view(0,`<section class="hero"><small>${L.last?'متابعة القراءة':'بداية القراءة'}</small><h2>سورة ${Q[n-1].name} · آية ${ar(a)}</h2><button onclick="read(${n},${a})">${L.last?'متابعة':'اقرأ الآن'}　←</button></section>
+ view(0,chips+`<section class="hero"><small>${L.last?'متابعة القراءة':'بداية القراءة'}</small><h2>سورة ${Q[n-1].name} · آية ${ar(a)}</h2><button onclick="read(${n},${a})">${L.last?'متابعة':'اقرأ الآن'}　←</button></section>
  <input id="find" type="search" placeholder="ابحث باسم السورة أو بكلمات من الآية" oninput="search(this.value)"><div id="results"></div>`);search('')}
 function link(n,a,txt){return `<button class="line" onclick="read(${n},${a})"><span class="badge">${ar(n)}</span><div class="grow"><b>${Q[n-1].name}</b>　<small>${txt?'آية '+ar(a):ar(Q[n-1].verses.length)+' آية'}</small>${txt?'<div>'+txt+'</div>':''}</div>‹</button>`}
 function search(q,limit=40){let k=norm(q),h='',count=0;
  for(let s of Q)if(norm(s.name).includes(k)||String(s.id)===k)h+=link(s.id,1);
  if(k)Q.forEach((s,i)=>idx[i].forEach((v,j)=>{if(v.includes(k)&&++count<=limit)h+=link(i+1,j+1,s.verses[j].text)}));
  $('results').innerHTML=(k?'<small>الآيات المطابقة　'+ar(count)+'</small>':'<h3>فهرس السور　<small>١١٤ سورة</small></h3>')+h+(count>limit?`<button onclick="search($('find').value,${limit+40})">عرض المزيد</button>`:'')}
-function read(n,a=1){
+function listRead(n,a=1){
  const s=Q[n-1];current=n;set('last',[n,a]);
  view(5,`<div class="row bar"><button onclick="home()">الفهرس</button><b>${s.name}</b><button onclick="resize(2)">أ+</button><button onclick="resize(-2)">أ−</button><button onclick="audio(${n})">▷</button></div>
  <select aria-label="انتقل إلى آية" onchange="jump(+this.value)" id="jump">${s.verses.map(v=>`<option value="${v.id}">الآية ${ar(v.id)}</option>`).join('')}</select>
@@ -32,7 +32,7 @@ function read(n,a=1){
  root.querySelectorAll('section').forEach(el=>observer.observe(el))}
 function jump(a){$('jump').value=a;scrollTo(0,$('v'+a).offsetTop-130);set('last',[current,a])}
 function mark(a){let k=current+':'+a;if(marks[k])delete marks[k];else marks[k]=true;set('marks',marks);$('b'+a).textContent=marks[k]?'★ محفوظة':'☆ حفظ'}
-function bookmarks(){view(1,'<h2>علامات القراءة</h2>'+(Object.keys(marks).map(k=>{let [n,a]=k.split(':').map(Number);return link(n,a,Q[n-1].verses[a-1].text)}).join('')||'<section>اضغط ☆ حفظ عند أي آية للعودة إليها هنا.</section>'))}
+function bookmarks(){view(1,chips+'<h2>علامات القراءة</h2>'+(Object.keys(marks).map(k=>{let [n,a]=k.split(':').map(Number);return link(n,a,Q[n-1].verses[a-1].text)}).join('')||'<section>اضغط ☆ حفظ عند أي آية للعودة إليها هنا.</section>'))}
 function audio(n=+L.sura||1){L.sura=n;
  view(2,`<h2>مكتبة التلاوات</h2><section><b>مشاري راشد العفاسي</b><p>من MP3Quran · يتطلب البث اتصالًا بالإنترنت</p><select id="sura" onchange="audio(+this.value)">${Q.map(s=>`<option value="${s.id}" ${n===s.id?'selected':''}>${s.name}</option>`).join('')}</select><div class="row"><button class="primary" onclick="D.listen(${n});statusText('جارٍ التحضير')">▷ تشغيل</button><button id="save"></button></div></section>
  <section><b id="state">التحكم في الصوت</b><div class="row"><button onclick="D.pause()">توقيف مؤقت / متابعة</button><button onclick="D.end();statusText('توقف الصوت')">إيقاف</button></div></section>
@@ -62,4 +62,3 @@ function dhikr(){view(4,`<h2>الأذكار والسبحة</h2><section class="c
  <section><details><summary>عن المصحف ومصادره</summary>
  <p>مشروع مستقل غير رسمي. النص والترجمة الإنجليزية من risan/quran-json 3.1.2 بترخيص CC BY-SA 4.0. جُمعت الحقول دون إعادة صياغة النص.</p><p>التفسير الميسّر، مجمع الملك فهد، موسوعة القرآن الكريم QuranEnc.com · V1.0.1. أرسل ملاحظات التفسير للمصدر.</p><p>خط Amiri Quran · OFL. الحسابات بواسطة Adhan JS · MIT. الصوت من MP3Quran عند الطلب. تُحفظ تفضيلاتك محليًا.</p></details></section>`);count(-1)}
 function count(d){let k='z'+(+L.z||0);L[k]=d===0?0:(+L[k]||0)+(d>0?1:0);$('bead').textContent=ar(L[k])}
-home()

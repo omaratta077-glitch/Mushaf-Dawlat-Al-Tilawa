@@ -38,6 +38,8 @@ public class Main extends Activity {
  String remote(int n){if(n<1||n>114)throw new IllegalArgumentException();return String.format(Locale.US,"https://server8.mp3quran.net/afs/%03d.mp3",n);}
  File local(int n){return new File(getFilesDir(),n+".mp3");}
  public class Bridge{
+  @JavascriptInterface public void share(String text){runOnUiThread(()->startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,text),"مشاركة الآية")));}
+  @JavascriptInterface public void copy(String text){((android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(android.content.ClipData.newPlainText("آية",text));msg("تم النسخ");}
   @JavascriptInterface public boolean saved(int n){return local(n).exists();}
   @JavascriptInterface public void listen(int n){if(n>0&&n<=114)runOnUiThread(()->play(saved(n)?Uri.fromFile(local(n)).toString():remote(n)));}
   @JavascriptInterface public void pause(){runOnUiThread(()->{if(ready){if(player.isPlaying()){player.pause();js("statusText('متوقف مؤقتًا')");}else{player.start();js("statusText('جاري التشغيل')");}}});}
