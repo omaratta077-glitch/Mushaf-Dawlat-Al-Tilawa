@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -eu
 cd "$(dirname "$0")"
+[ -f assets/madani/page604.png ] && [ -f assets/zones.js ] || python3 prepare_pages.py
 B=${BUILD_TOOLS:-$ANDROID_HOME/build-tools/35.0.0}
 A=${PLATFORM:-$ANDROID_HOME/platforms/android-35/android.jar}
 mkdir -p out/classes

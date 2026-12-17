@@ -2,3 +2,7 @@ out/
 *.p12
 *.jks
 .env
+
+q_*.zip
+assets/madani/
+assets/zones.js
