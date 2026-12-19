@@ -124,9 +124,27 @@ def download(url: str, cache: Path, sha256: str, allow_download: bool) -> Path:
 
 # ---------------------------------------------------------------- اكتشاف الصفحات
 def _page_number(name: str) -> int | None:
-    nums = [int(n) for n in re.findall(r"\d+", Path(name).stem)]
+    stem = Path(name).stem
+    # أسماء المجمع الفعلية: 001___Hafs39__DM.ai — ترقيم الصفحة هو
+    # البادئة 001..604، وHafs39 رقم ثابت في كل الملفات لا رقم صفحة.
+    m = re.match(r"(\d+)", stem)
+    if m and 1 <= int(m.group(1)) <= PAGES:
+        return int(m.group(1))
+    nums = [int(n) for n in re.findall(r"\d+", stem)]
     cand = [n for n in nums if 1 <= n <= PAGES]
     return cand[-1] if cand else None
+
+
+def _mapping_by(names: list[str], pick) -> dict[int, str] | None:
+    """خريطة صفحات باستراتيجية اختيار رقم، أو None إن لم تكن فريدة كاملة."""
+    mapping: dict[int, str] = {}
+    for name in names:
+        nums = [int(n) for n in re.findall(r"\d+", Path(name).stem)]
+        num = pick(nums)
+        if num is None or not 1 <= num <= PAGES or num in mapping:
+            return None
+        mapping[num] = name
+    return mapping
 
 
 def discover_pages(zf: zipfile.ZipFile, allow_partial: bool = False):
@@ -147,14 +165,23 @@ def discover_pages(zf: zipfile.ZipFile, allow_partial: bool = False):
                    + ", ".join(zf.namelist()[:20]))
     if len(names) == 1:
         return {0: names[0]}, zf
-    mapping: dict[int, str] = {}
-    for name in names:
-        num = _page_number(name)
-        if num is None:
-            raise fail(f"تعذّر استخراج رقم صفحة من اسم الملف: {name}")
-        if num in mapping:
-            raise fail(f"رقم الصفحة {num} مكرر: {mapping[num]} و{name}")
-        mapping[num] = name
+    # جرّب مواضع الأرقام في الاسم حتى يعطي موضعٌ ترقيمًا فريدًا:
+    # البادئة أولًا (نمط المجمع)، ثم كل موضع، ثم الأخير.
+    max_nums = max((len(re.findall(r"\d+", Path(n).stem)) for n in names),
+                   default=0)
+    strategies = [lambda nums, i=i: nums[i] if i < len(nums) else None
+                  for i in range(max_nums)]
+    strategies.append(lambda nums: nums[-1] if nums else None)
+    mapping = None
+    for pick in strategies:
+        mapping = _mapping_by(names, pick)
+        if mapping is not None and (allow_partial
+                                    or sorted(mapping) == list(range(1, PAGES + 1))):
+            break
+        mapping = None
+    if mapping is None:
+        raise fail("تعذّر استخراج ترقيم صفحات فريد 1..%d من أسماء الملفات؛ "
+                   "أمثلة: %s" % (PAGES, names[:5]))
     if not allow_partial and sorted(mapping) != list(range(1, PAGES + 1)):
         missing = [p for p in range(1, PAGES + 1) if p not in mapping]
         raise fail(f"عدد ملفات الصفحات {len(mapping)} لا يساوي {PAGES}؛ "
