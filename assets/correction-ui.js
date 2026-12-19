@@ -7,8 +7,12 @@
     fatiha: { title: 'الفاتحة', sura: 1, from: 1, to: 7 },
     baqara: { title: 'بداية البقرة (١–٥)', sura: 2, from: 1, to: 5 }
   };
-  var expected = [], rec = null, listening = false, finalText = '', heardAny = false;
+  var expected = [], rec = null, listening = false, heardAny = false;
   var rules = [], lastRes = null;
+  // وضع التسميع: النص مخفي، والتقدم يتوقف عند أول خطأ أو كلمة منسية
+  // حتى يقولها القارئ صحيحة أو يضغط «تكملة» فيتجاوزها محسوبة عليه.
+  var tasmee = true, accepted = '', pendingFinal = '', blocked = -1;
+  var passed = {}, attempts = 0;
 
   function el(id) { return document.getElementById(id); }
   function buildExpected(sura, from, to) {
@@ -31,6 +35,11 @@
   }
   function renderRules() {
     var box = el('corrRules'); if (!box) return;
+    if (tasmee) { // قائمة الأحكام تذكر الكلمات، فتُخفى أثناء التسميع
+      box.innerHTML = '<p><small>أحكام التجويد مخفية أثناء التسميع حتى لا تكشف النص. ' +
+        'أظهر النص لمراجعتها.</small></p>';
+      return;
+    }
     var counts = {};
     rules.forEach(function (r) { counts[r.name] = (counts[r.name] || 0) + 1; });
     var chips = Object.keys(counts).map(function (n) {
@@ -58,20 +67,41 @@
         last = item.verse;
       }
       var st = res ? res.states[i] : 'pending';
-      var cur = res && i === res.position && !res.finished ? ' current' : '';
+      if (passed[i]) st = 'passed';
+      var cur = (blocked === i) || (res && i === res.position && !res.finished && blocked < 0)
+        ? ' current' : '';
       var rc = ruleColorAt(i);
-      html += '<span class="cw ' + st + cur + '"' +
-        (rc ? ' style="border-bottom:3px solid ' + rc + '"' : '') + '>' + item.word + '</span> ';
+      // في التسميع: ما لم يُقرأ بعد يبقى مخفيًا، والصحيح يظهر تدريجيًا،
+      // وموضع الخطأ علامة حمراء بلا كشف الكلمة في الصفحة نفسها
+      var hidden = tasmee && st !== 'correct' && st !== 'passed' && st !== 'skipped';
+      var shown = hidden
+        ? (blocked === i ? '؟' : '•'.repeat(Math.min(6, Math.max(3, item.word.length - 2))))
+        : item.word;
+      html += '<span class="cw ' + st + cur + (hidden ? ' hidden-word' : '') + '"' +
+        (!hidden && rc ? ' style="border-bottom:3px solid ' + rc + '"' : '') + '>' + shown + '</span> ';
     });
     if (last) html += ' <span class="verse-num">۝' + last + '</span>';
     el('corrPage').innerHTML = html;
   }
-  function applySpoken(text) {
-    var res = CorrectionCore.align(expected, text);
+  function canonicalPrefix(upto) {
+    return expected.slice(0, upto).map(function (x) { return x.word; }).join(' ');
+  }
+  function showGate(kind) {
+    var w = expected[blocked].word;
+    el('corrGate').innerHTML = '<b>توقف هنا.</b> ' +
+      (kind === 'missing' ? 'نسيت كلمة، والكلمة المطلوبة: ' : 'الكلمة الصحيحة: ') +
+      '<span class="gate-word">«' + w + '»</span><br>' +
+      'قلها صحيحة لتكمل، أو اضغط «تكملة» لتجاوزها وتُحسب عليك.';
+    el('corrGateBox').style.display = 'block';
+    el('corrStatus').textContent = 'في انتظار الكلمة المطلوبة…';
+  }
+  function hideGate() {
+    if (el('corrGateBox')) el('corrGateBox').style.display = 'none';
+  }
+  function display(res, text) {
     lastRes = res;
     render(res);
-    // تنبيه الحكم القادم أثناء القراءة
-    var upcoming = rules.filter(function (r) {
+    var upcoming = tasmee ? [] : rules.filter(function (r) {
       return r.wordIndex >= res.position && r.wordIndex <= res.position + 2 &&
         r.type !== 'hamzat_wasl';
     }).slice(0, 3);
@@ -79,8 +109,7 @@
       ? 'انتبه للحكم القادم: ' + upcoming.map(function (r) {
           return r.name + ' عند «' + r.word + '»'; }).join(' · ')
       : '';
-    // نتيجة التجويد منفصلة عن نتيجة الكلمات
-    if (text && window.TajweedCore) {
+    if (text && window.TajweedCore && !tasmee) {
       var tj = TajweedCore.checkSpoken(expected, text,
         { ended: !listening, position: res.position });
       el('corrTajweed').innerHTML = tj.alerts.length
@@ -88,20 +117,92 @@
           tj.alerts.map(function (a) { return '• ' + a.text; }).join('<br>')
         : '<b>نتيجة التجويد:</b> لا تنبيهات ظاهرة في النص المتعرف. ' +
           'الغنة والمدود والقلقلة لا تُقاس من النص وحده، فراجع قائمة الأحكام.';
-    } else if (el('corrTajweed')) el('corrTajweed').innerHTML = '';
-    el('corrHeard').textContent = text ? 'سمعت: ' + text : '';
-    el('corrResult').textContent = text
-      ? 'النتيجة: صح ' + res.correct + ' · خطأ ' + res.wrong +
-        ' · ناقص ' + res.missing + ' · الدقة ' + res.accuracy + '٪'
+    } else if (el('corrTajweed')) el('corrTajweed').innerHTML = tasmee && text
+      ? '<small>تنبيهات التجويد تظهر عند إظهار النص، حتى لا تكشف الكلمات أثناء التسميع.</small>' : '';
+    var passedCount = Object.keys(passed).length;
+    var correct = Math.max(0, res.correct - passedCount);
+    var done = correct + res.wrong + res.missing + passedCount;
+    var acc = done ? Math.round(100 * correct / done) : 100;
+    el('corrResult').textContent = text || passedCount
+      ? 'النتيجة: صح ' + correct + ' · خطأ ' + res.wrong +
+        ' · ناقص ' + res.missing + ' · تجاوزتها ' + passedCount + ' · الدقة ' + acc + '٪'
       : '';
-    return res;
+    if (res.finished && blocked < 0)
+      el('corrStatus').textContent = 'أتممت المقطع. الدقة ' + acc + '٪';
   }
+  // segment: نص جديد من التعرف؛ isFinal=false للنتيجة الجزئية أثناء الكلام
+  function evaluate(segment, isFinal) {
+    if (segment && segment.trim()) heardAny = true;
+    if (isFinal) pendingFinal = (pendingFinal + ' ' + segment).trim();
+    var tail = isFinal ? pendingFinal : (pendingFinal + ' ' + segment).trim();
+    el('corrHeard').textContent = (accepted + ' ' + tail).trim() || '— لم يصل نص بعد —';
+    if (tasmee && blocked >= 0) {
+      if (!isFinal) { display(CorrectionCore.align(expected, accepted), accepted); return; }
+      if (CorrectionCore.checkRetry(expected, blocked, pendingFinal)) {
+        accepted = (accepted + ' ' + pendingFinal).trim();
+        pendingFinal = ''; blocked = -1; attempts = 0; hideGate();
+        el('corrStatus').textContent = 'أحسنت، أكمل.';
+        evaluate('', true);
+      } else {
+        attempts++; pendingFinal = '';
+        showGate(lastRes && lastRes.states[blocked] === 'missing' ? 'missing' : 'wrong');
+        el('corrStatus').textContent = 'لم تصل الكلمة المطلوبة بعد (محاولة ' + attempts +
+          '). قلها من جديد أو اضغط «تكملة».';
+        display(CorrectionCore.align(expected, accepted), accepted);
+      }
+      return;
+    }
+    var full = (accepted + ' ' + tail).trim();
+    var res = CorrectionCore.align(expected, full);
+    if (tasmee && isFinal) {
+      var gate = CorrectionCore.gateIndex(res);
+      if (gate >= 0 && !passed[gate]) {
+        blocked = gate; attempts = 0;
+        accepted = canonicalPrefix(gate); pendingFinal = '';
+        var kind = res.states[gate];
+        display(CorrectionCore.align(expected, accepted), accepted);
+        showGate(kind);
+        return;
+      }
+      accepted = full; pendingFinal = '';
+    }
+    display(res, full);
+  }
+  window.correctionPass = function () { // «تكملة»: تجاوز الكلمة وتُحسب على القارئ
+    if (blocked < 0) return;
+    passed[blocked] = true;
+    accepted = (accepted + ' ' + expected[blocked].word).trim();
+    blocked = -1; attempts = 0; hideGate();
+    el('corrStatus').textContent = 'تجاوزنا الكلمة. أكمل من بعدها.';
+    evaluate('', true);
+  };
+  window.correctionRetryWord = function () { // «إعادة الكلمة»: مسح المحاولة والانتظار
+    if (blocked < 0) return;
+    pendingFinal = '';
+    el('corrHeard').textContent = accepted || '— لم يصل نص بعد —';
+    el('corrStatus').textContent = 'قل الكلمة المطلوبة من جديد: «' +
+      expected[blocked].word + '»';
+  };
+  window.correctionToggleText = function () {
+    tasmee = !tasmee;
+    el('corrToggle').textContent = tasmee ? 'إظهار النص' : 'إخفاء النص (تسميع)';
+    if (!tasmee) { blocked = -1; hideGate(); }
+    renderRules();
+    evaluate('', true);
+    el('corrStatus').textContent = tasmee
+      ? 'وضع التسميع: النص مخفي، اقرأ من حفظك.'
+      : 'النص ظاهر: وضع القراءة والمراجعة.';
+  };
   function resetAll() {
-    finalText = ''; heardAny = false;
-    el('corrHeard').textContent = ''; el('corrResult').textContent = '';
+    accepted = ''; pendingFinal = ''; blocked = -1; passed = {}; attempts = 0;
+    heardAny = false;
+    el('corrHeard').textContent = '— لم يصل نص بعد —'; el('corrResult').textContent = '';
     if (el('corrNext')) el('corrNext').textContent = '';
     if (el('corrTajweed')) el('corrTajweed').innerHTML = '';
-    el('corrStatus').textContent = 'اضغط الميكروفون وابدأ القراءة';
+    hideGate();
+    el('corrStatus').textContent = tasmee
+      ? 'وضع التسميع: النص مخفي. اضغط الميكروفون واقرأ من حفظك.'
+      : 'اضغط الميكروفون وابدأ القراءة';
     render(null);
   }
   window.correctionSelect = function (key) {
@@ -122,7 +223,10 @@
     resetAll();
     renderRules();
   };
-  window.correctionManual = function () { applySpoken(el('corrManual').value); };
+  window.correctionManual = function () {
+    evaluate(el('corrManual').value, true);
+    el('corrManual').value = '';
+  };
   window.correctionReset = resetAll;
   function setLive(on) {
     listening = on;
@@ -131,9 +235,7 @@
   // يستدعيها جسر أندرويد (Main.java) بنتائج SpeechRecognizer
   window.correctionNativeResult = function (text, isFinal) {
     if (!el('corrPage')) return;
-    if (text && text.trim()) heardAny = true;
-    if (isFinal) { finalText = (finalText + ' ' + text).trim(); applySpoken(finalText); }
-    else applySpoken((finalText + ' ' + text).trim());
+    evaluate(text, !!isFinal);
   };
   window.correctionNativeReady = function () {
     if (el('corrStatus')) el('corrStatus').textContent = 'ابدأ القراءة الآن';
@@ -177,13 +279,9 @@
     if (listening) { rec.stop(); return; }
     rec = new SR(); rec.lang = 'ar-SA'; rec.continuous = true; rec.interimResults = true;
     rec.onresult = function (e) {
-      var interim = '';
       for (var i = e.resultIndex; i < e.results.length; i++) {
-        if (e.results[i].isFinal) finalText += ' ' + e.results[i][0].transcript;
-        else interim += e.results[i][0].transcript;
+        evaluate(e.results[i][0].transcript, e.results[i].isFinal);
       }
-      if ((finalText + interim).trim()) heardAny = true;
-      applySpoken((finalText + ' ' + interim).trim());
     };
     rec.onstart = function () {
       el('corrStatus').textContent = 'ابدأ القراءة الآن';
@@ -216,11 +314,21 @@
       '<label>إلى <input id="corrTo" type="number" min="1" value="7" style="width:72px"></label>' +
       '<button onclick="correctionApply()">تطبيق</button></div>' +
       '<p><small>أي سورة وآيات، بحد أقصى ١٠ آيات في المرة.</small></p>' +
+      '<div class="row center"><button id="corrToggle" onclick="correctionToggleText()">' +
+      (tasmee ? 'إظهار النص' : 'إخفاء النص (تسميع)') + '</button></div>' +
+      '<p><small>وضع التسميع: النص مخفي وتقرأ من حفظك، والكلمات الصحيحة تظهر تباعًا. ' +
+      'عند الخطأ أو نسيان كلمة يتوقف التقدم حتى تقولها صحيحة أو تضغط «تكملة».</small></p>' +
       '<section id="corrPage" class="verse center"></section>' +
+      '<section id="corrGateBox" class="corr-gate" style="display:none">' +
+      '<p id="corrGate"></p><div class="row center">' +
+      '<button onclick="correctionRetryWord()">إعادة الكلمة</button>' +
+      '<button onclick="correctionPass()">تكملة</button></div></section>' +
       '<p id="corrNext" class="center"></p>' +
       '<div class="center"><button id="corrMic" onclick="correctionMic()" aria-label="الميكروفون">🎙</button></div>' +
       '<p id="corrStatus" class="center">اضغط الميكروفون وابدأ القراءة</p>' +
-      '<p id="corrHeard" class="center"></p><p id="corrResult" class="center"></p>' +
+      '<section class="corr-heard"><b>النص كما وصله التعرف الصوتي:</b>' +
+      '<p id="corrHeard">— لم يصل نص بعد —</p></section>' +
+      '<p id="corrResult" class="center"></p>' +
       '<section id="corrTajweed"></section>' +
       '<details><summary>تجربة يدوية بدون ميكروفون</summary>' +
       '<textarea id="corrManual" rows="3" placeholder="اكتب أو الصق ما قرأته هنا"></textarea>' +
@@ -236,12 +344,21 @@
       '.cw.wrong,.cw.missing{color:#b91c1c;background:rgba(185,28,28,.08);text-decoration:underline wavy}' +
       '.cw.current{outline:2px solid #d4af37;background:rgba(212,175,55,.16)}' +
       '.cw.skipped{color:#6b7280;background:transparent}' +
+      '.cw.passed{color:#b45309;background:rgba(180,83,9,.12)}' +
+      '.cw.hidden-word{color:#b8a888;letter-spacing:1px}' +
+      '.corr-gate{background:#fdf2f2;border:2px solid #e5a3a3;border-radius:14px;' +
+      'padding:12px 16px;margin:10px 0;text-align:center;font-size:19px;line-height:1.9}' +
+      '.gate-word{font-size:30px;font-weight:bold;color:#b91c1c}' +
+      '.corr-gate button{font-size:18px;padding:8px 22px;margin:4px}' +
       '.verse-num{font-size:20px;color:#8a5a1d}' +
       '#corrMic{width:84px;height:84px;border-radius:50%;font-size:34px}' +
       '#corrMic.live{background:#b91c1c;color:#fff}' +
       '.rchip{display:inline-block;background:#f6ecd2;border-radius:999px;padding:2px 10px;margin:2px}' +
       '.ritem{padding:6px 0;border-bottom:1px solid #eee;text-align:right}' +
       '.rdot{display:inline-block;width:12px;height:12px;border-radius:50%;margin-left:6px}' +
-      '#corrNext{color:#b45309;font-weight:bold}</style>';
+      '#corrNext{color:#b45309;font-weight:bold}' +
+      '.corr-heard{background:#fffdf4;border:1px solid #e3d3a8;border-radius:12px;' +
+      'padding:10px 14px;margin:10px 0;text-align:right}' +
+      '.corr-heard p{margin:6px 0 0;font-size:19px;line-height:1.9}</style>';
   };
 })();

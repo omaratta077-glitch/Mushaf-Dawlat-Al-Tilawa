@@ -26,7 +26,8 @@
   const VARIANTS = [
     ['ملك', 'مالك'], ['الصراط', 'السراط'], ['صراط', 'سراط'],
     ['الضالين', 'الظالين'], ['الرحمن', 'الرحمان'],
-    ['الذين', 'اللذين'], ['اهدنا', 'اهدينا']
+    ['الذين', 'اللذين'], ['اهدنا', 'اهدينا'],
+    ['ذلك', 'ذالك'], ['هذا', 'هاذا'], ['هذه', 'هاذه']
   ];
   function variantMatch(a, b) {
     return VARIANTS.some(g => g.includes(a) && g.includes(b));
@@ -34,24 +35,63 @@
   // الحروف المقطعة: تُقرأ أسماء حروف (الم = ألف لام ميم) ويكتبها التعرف كذلك
   const MUQATTA = new Set(['الم','المص','الر','المر','كهيعص','طه','طسم','طس','يس','ص','حم','حمعسق','عسق','ق','ن']);
   const LETTER_NAMES = {
-    'ا': ['الف'], 'ل': ['لام'], 'م': ['ميم'], 'ص': ['صاد'], 'ر': ['را','راء'],
-    'ك': ['كاف'], 'ه': ['ها'], 'ي': ['يا'], 'ع': ['عين'], 'ط': ['طا','طاء'],
-    'س': ['سين'], 'ح': ['حا','حاء'], 'ق': ['قاف'], 'ن': ['نون']
+    'ا': ['الف', 'اليف'], 'ل': ['لام'], 'م': ['ميم', 'مين'], 'ص': ['صاد'],
+    'ر': ['را', 'راء'], 'ك': ['كاف'], 'ه': ['ها', 'هاء'], 'ي': ['يا', 'ياء'],
+    'ع': ['عين'], 'ط': ['طا', 'طاء'], 'س': ['سين'], 'ح': ['حا', 'حاء'],
+    'ق': ['قاف'], 'ن': ['نون']
   };
-  // كم كلمة منطوقة تستهلكها الحروف المقطعة المتوقعة؟ 0 إن لم تطابق
-  function matchMuqatta(spoken, s, expectedNorm) {
-    if (!MUQATTA.has(expectedNorm)) return 0;
-    if (spoken[s] === expectedNorm) return 1;
-    let i = s;
-    for (const ch of expectedNorm) {
-      const names = LETTER_NAMES[ch] || [];
-      if (i < spoken.length && names.includes(spoken[i])) { i++; continue; }
-      // أسماء ملتصقة في كلمة واحدة: الفلامميم
-      const joined = expectedNorm.split('').map(c => (LETTER_NAMES[c] || [''])[0]).join('');
-      if (spoken[s] === joined) return 1;
-      return 0;
+  // صور الحرف الواحد كما قد يكتبها التعرف: الاسم، الاسم مع «ال»، الحرف نفسه
+  function nameForms(ch) {
+    const forms = new Set([ch]);
+    (LETTER_NAMES[ch] || []).forEach(n => { forms.add(n); forms.add('ال' + n); });
+    return [...forms].sort((a, b) => b.length - a.length);
+  }
+  const ALL_NAME_TOKENS = new Set();
+  Object.keys(LETTER_NAMES).forEach(ch => nameForms(ch).forEach(f => ALL_NAME_TOKENS.add(f)));
+  MUQATTA.forEach(m => {
+    ALL_NAME_TOKENS.add(m);
+    ALL_NAME_TOKENS.add(m.split('').map(c => (LETTER_NAMES[c] || [c])[0]).join(''));
+  });
+  function isLetterNameToken(tok) { return ALL_NAME_TOKENS.has(tok); }
+  // مطابقة الحروف المقطعة بكل صور كتابة التعرف: أسماء منفصلة أو ملتصقة
+  // (ألف لام ميم / ألفلام ميم / الفلامميم)، حروف مفردة (أ ل م / ال م)،
+  // سقوط اسم الحرف الأول (لام ميم)، والتصاق آخر اسم بالكلمة التالية (ميمذلك).
+  // يعيد {n, carry} أو {partial:true} إن وصلت بداية الأسماء فقط أثناء النطق، أو null.
+  function matchMuqatta(spoken, s, expectedNorm, nextNorm) {
+    if (!MUQATTA.has(expectedNorm)) return null;
+    const letters = expectedNorm.split('');
+    let partial = false;
+    // بحث بعمق: (حرف، كلمة منطوقة، موضع داخل الكلمة)
+    function parse(li, ti, off) {
+      if (li >= letters.length) {
+        if (off === 0) return { end: ti, carry: '' };
+        const rest = spoken[ti].slice(off);
+        if (nextNorm && wordsMatch(rest, nextNorm)) return { end: ti + 1, carry: rest };
+        return null;
+      }
+      if (ti >= spoken.length) { if (li > 0) partial = true; return null; }
+      const rest = spoken[ti].slice(off);
+      for (const form of nameForms(letters[li])) {
+        if (rest.startsWith(form)) {
+          const noff = off + form.length;
+          const r = noff >= spoken[ti].length
+            ? parse(li + 1, ti + 1, 0) : parse(li + 1, ti, noff);
+          if (r) return r;
+        } else if (ti === spoken.length - 1 && form.startsWith(rest) && rest.length >= 2) {
+          partial = true; // اسم حرف مقطوع في آخر نتيجة جزئية
+        }
+      }
+      return null;
     }
-    return i - s;
+    // البداية الكاملة، ثم بداية بسقوط اسم الحرف الأول (قطعه التعرف)
+    for (const startLi of [0, 1]) {
+      if (startLi && letters.length - startLi < 1) continue;
+      if (startLi && letters.length - startLi < 2 &&
+          !(s + 1 < spoken.length && nextNorm && wordsMatch(spoken[s + 1], nextNorm))) continue;
+      const r = parse(startLi, s, 0);
+      if (r && r.end > s) return { n: r.end - s, carry: r.carry };
+    }
+    return partial ? { partial: true } : null;
   }
   function wordsMatch(spoken, expected) {
     if (!spoken || !expected) return false;
@@ -82,20 +122,33 @@
         }
       }
     }
-    while (s < spoken.length && e < expected.length) {
+    main: while (s < spoken.length && e < expected.length) {
       const cur = normalizeWord(expected[e].word);
-      // أثناء النطق قد تصل أسماء الحروف تباعًا: ألف لام… فلا تُحسب خطأ قبل اكتمالها
-      if (MUQATTA.has(cur) && s < spoken.length) {
-        let i = s, ok = true;
-        for (const ch of cur) {
-          if (i >= spoken.length) break;
-          if ((LETTER_NAMES[ch] || []).includes(spoken[i])) i++; else { ok = false; break; }
+      const nextNorm = e + 1 < expected.length ? normalizeWord(expected[e + 1].word) : '';
+      if (MUQATTA.has(cur)) {
+        let mq = matchMuqatta(spoken, s, cur, nextNorm);
+        if (mq && mq.partial) break; // أسماء الحروف تصل تباعًا: لا تُحسب خطأ
+        if (!mq) {
+          // إعادة بدء التعرف في منتصف المقطعة تكرر البداية: ألف لام / ألف لام ميم
+          for (let k = 1; k <= 3 && s + k < spoken.length; k++) {
+            if (!isLetterNameToken(spoken[s + k - 1])) break;
+            const m2 = matchMuqatta(spoken, s + k, cur, nextNorm);
+            if (m2 && m2.partial) break main;
+            if (m2) { extra += k; s += k; mq = m2; break; }
+          }
         }
-        if (ok && i >= spoken.length && i > s && i - s < cur.length) break;
+        if (mq) {
+          states[e] = 'correct'; e++; s += mq.n;
+          if (mq.carry) spoken.splice(s, 0, mq.carry);
+          continue;
+        }
       }
-      const mq = matchMuqatta(spoken, s, cur);
-      if (mq) { states[e] = 'correct'; e++; s += mq; continue; }
       if (wordsMatch(spoken[s], cur)) { states[e] = 'correct'; e++; s++; continue; }
+      // كلمتان متوقعتان ملتصقتان في كلمة منطوقة واحدة: ذلكالكتاب
+      if (nextNorm && spoken[s].length > cur.length && spoken[s].startsWith(cur) &&
+          wordsMatch(spoken[s].slice(cur.length), nextNorm)) {
+        states[e] = 'correct'; states[e + 1] = 'correct'; e += 2; s++; continue;
+      }
       // تخطي كلمة أو أكثر (حتى نهاية آية): ابحث للأمام
       let found = -1;
       for (let k = e + 1; k < Math.min(expected.length, e + 12); k++) {
@@ -107,6 +160,11 @@
       }
       // كلمة زائدة من القارئ لا تقابل شيئًا: تجاهلها إن طابقت التالية
       if (s + 1 < spoken.length && wordsMatch(spoken[s + 1], cur)) { extra++; s++; continue; }
+      // تكرار أسماء حروف مقطعة بعد اكتمالها (إعادة بدء التعرف) قبل الكلمة التالية
+      for (let k = 1; k <= 4 && s + k < spoken.length; k++) {
+        if (!isLetterNameToken(spoken[s + k - 1])) break;
+        if (wordsMatch(spoken[s + k], cur)) { extra += k; s += k; continue main; }
+      }
       states[e] = 'wrong'; e++; s++;
     }
     const done = states.filter(x => x !== 'pending' && x !== 'skipped');
@@ -121,7 +179,20 @@
       finished: e >= expected.length
     };
   }
-  const api = { normalizeWord, tokenize, wordsMatch, align };
+  // وضع التسميع: أول كلمة خطأ أو ناقصة هي موضع التوقف، ولا يتقدم بعدها
+  function gateIndex(res) {
+    if (!res || !res.states) return -1;
+    return res.states.findIndex(s => s === 'wrong' || s === 'missing');
+  }
+  // هل بدأت محاولة الإعادة بالكلمة المطلوبة عند الموضع index؟
+  // (تشمل صور الحروف المقطعة وبدائل التعرف عبر align نفسه)
+  function checkRetry(expected, index, spokenText) {
+    if (!expected || index < 0 || index >= expected.length) return false;
+    if (!tokenize(spokenText).length) return false;
+    const r = align(expected.slice(index), spokenText);
+    return r.states[0] === 'correct';
+  }
+  const api = { normalizeWord, tokenize, wordsMatch, align, gateIndex, checkRetry };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.CorrectionCore = api;
 })(typeof window !== 'undefined' ? window : globalThis);
