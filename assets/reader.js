@@ -27,50 +27,7 @@ const locate=(arr,id)=>{let i=1;while(arr[i+1]<=id)i++;return i};
 let pg=1,focus=0,zoom=Math.max(0,+L.zoom||0);
 const navs=[['book','القراءة'],['tools','الأدوات'],['dua','الأذكار'],['sound','الاستماع'],['shelf','الكتب']];
 let playing=false,repeat=L.repeat==='1';
-function nav(i){let n=+L.sura||current||1;document.querySelector('nav').innerHTML=`<div class="player"><button class="pbtn ${repeat?'on':''}" aria-label="تكرار السورة" onclick="toggleRepeat()">${icon('repeat')}</button><button class="pbtn" aria-label="السورة السابقة" onclick="playSura(${Math.max(1,n-1)})">${icon('prev')}</button><button class="play" aria-label="تشغيل أو إيقاف" onclick="togglePlay()">${icon('play')}</button><button class="pbtn" aria-label="السورة التالية" onclick="playSura(${Math.min(114,n+1)})">${icon('next')}</button><div class="grow"><b>سورة ${Q[n-1].name}</b><small>مشاري راشد العفاسي · استماع</small></div></div><div class="navrow">${navs.map(([k,t],j)=>`<button class="${i===j?'on':''}" onclick="go(${j})">${icon(k)}${t}</button>`).join('')}</div>`}
-function playSura(n){L.sura=n;playing=true;if(D)D.listen(n);nav(mode===2?3:0)}
-function togglePlay(){if(playing){playing=false;if(D)D.pause()}else playSura(+L.sura||current||1)}
-function toggleRepeat(){repeat=!repeat;L.repeat=repeat?'1':'0';toast(repeat?'التكرار مفعّل':'التكرار متوقف');nav(0)}
-function go(i){[resume,tools,dhikr,audio,books][i]()}
-function closeSheet(){document.body.querySelector('#shade')?.remove()}
-function back(){if($('shade'))closeSheet();else if(document.body.classList.contains('full'))full();else if(mode!==6)resume();else return false;return true}
-function view(m,h){
- if(window.correctionStop)correctionStop();
- closeSheet();document.body.classList.remove('full');document.body.classList.toggle('reading',m===6);
- legacyView(m,h);nav(({2:3,3:1,4:2,7:1,8:4,9:1})[m]||0);
- topbar()}
-function night(){L.night=document.body.classList.toggle('dark')?'1':'0'}
-function sheet(title,h){closeSheet();document.body.insertAdjacentHTML('beforeend',`<div id="shade" onclick="if(event.target===this)closeSheet()"><div class="sheet"><div class="row"><b>${title}</b><button class="bare" onclick="closeSheet()">إغلاق ×</button></div>${h}</div></div>`)}
-function nextPrayer(){try{let i=+L.city||0,[,x,y]=cities[i];if(i===7)[x,y]=get('coords',[24.714,46.675]);let pt=new adhan.PrayerTimes(new adhan.Coordinates(x,y),new Date(),adhan.CalculationMethod[L.method||'UmmAlQura']()),now=new Date();for(let j=0;j<6;j++){if(j!==1&&pt[keys[j]]>now)return prayers[j]+' '+pt[keys[j]].toLocaleTimeString('ar-EG',{hour:'2-digit',minute:'2-digit'})}return 'الفجر غدًا'}catch(e){return ''}}
-function topbar(sub){bar.innerHTML=`<div class="toprow"><button class="circle" aria-label="الإعدادات والأدوات" onclick="tools()">${icon('gear')}</button><button class="searchcap" onclick="home();setTimeout(()=>$('find')&&$('find').focus(),60)">${icon('search')}ابحث في المصحف…</button><button class="circle" aria-label="التنبيهات" onclick="notifications()">${icon('bell')}<span class="dot"></span></button><button class="circle" aria-label="القائمة" onclick="tools()">${icon('menu')}</button></div>${sub?`<div class="subcap">${sub}</div>`:''}`}
-function notifications(){view(9,`<h2>التنبيهات</h2><div class="hadith"><h3>۞ حديث اليوم</h3><div class="verse">«إِنَّمَا الأَعْمَالُ بِالنِّيَّاتِ، وَإِنَّمَا لِكُلِّ امْرِئٍ مَا نَوَى»</div><span class="src">متفق عليه · البخاري ومسلم</span><p><b>الشرح:</b> قيمة العمل عند الله تكون على قدر نية صاحبه وإخلاصه؛ فاجعل نيتك في تلاوتك وقراءتك خالصة لله، تنل أجر العمل كاملًا.</p></div><section><b>الصلاة القادمة</b><p>${nextPrayer()}</p><button class="primary" onclick="prayer()">مواقيت الصلاة والقبلة</button></section>`)}
-function resume(){let [n,a]=get('last',[1,1]);read(n,a,false)}
-function read(n,a=1,show=true){let id=starts[n]+a-1;page(locate(P,id),show?id:0,id)}
-function page(p,selected=0,id=0){
- if(p<1||p>604)return;pg=p;focus=selected;let v=A[id||P[p]],s=Q[v.n-1];current=v.n;
- set('last',[v.n,v.id]);seen[p]=1;set('seen',seen);
- let html=`<img class="facsimile" draggable="false" alt="صفحة ${ar(p)} من مصحف المدينة" src="madani/page${String(p).padStart(3,'0')}.png" onerror="listRead(current,get('last',[1,1])[1]);toast('تعذر فتح الصورة، تم عرض النص')">`;
- for(let [i,x,y,w,h] of zones[p]){
-  let k=A[i].key;
-  html+=`<span role="button" aria-label="${Q[A[i].n-1].name} الآية ${ar(A[i].id)}" data-id="${i}" class="zone ${i===selected?'hit':''} ${notes[k]?'noted':''} ${marks[k]?'flagged':''}" style="left:${100*x/800}%;top:${100*y/1294}%;width:${100*w/800}%;height:${100*h/1294}%"></span>`
- }
- view(6,`<div class="paper" id="paper"><div id="ink">${html}</div></div>
- <div class="floatcaps"><button class="cap" onclick="home()"><b>${s.name}</b></button><button class="cap" onclick="jumpPage()">صفحة <b>${ar(p)}</b><span class="prog"><i style="width:${Math.round(p/604*100)}%"></i></span></button><button class="captool" aria-label="العلامات" onclick="bookmarks()">${icon('mark')}</button><button class="captool" aria-label="خيارات القراءة" onclick="options()">${icon('tools')}</button><button class="pagearrow" aria-label="الصفحة التالية" onclick="page(pg+1)">${ar(p)} ‹</button></div>`);
- topbar(`<span>الصلاة القادمة <b>${nextPrayer()}</b></span><span>·</span><span>الجزء <b>${ar(locate(J,P[p]))}</b></span>`);
- fit();document.fonts.ready.then(fit);gestures()}
-function fit(){
- if(mode!==6)return;
- const ink=$('ink'),box=$('paper'),w=box.clientWidth-4,h=box.clientHeight-4;
- const scale=1+Math.max(0,zoom)/12;
- const width=Math.min(w,h*800/1294)*scale;
- ink.style.width=width+'px';ink.style.height=width*1294/800+'px';
- ink.style.margin=Math.max(0,(h-width*1294/800)/2)+'px auto 0';
- box.style.touchAction=scale>1?'pan-x pan-y':'pan-y';
- const hit=ink.querySelector('.hit');
- box.scrollTop=hit?Math.max(0,hit.offsetTop-h/3):0;
- box.scrollLeft=0;
- if(hit&&scale>1)box.scrollLeft=hit.offsetLeft+hit.offsetWidth/2-width+w/2;
-}
+function nav(i){let n=+L.sura||current||1;document.querySelector('nav').innerHTML=`<div class="player"><div class="grow plabel"><b>استماع</b><small>${Q[n-1].name}</small></div><span class="chev">⌃</span><button class="pbtn ${repeat?'on':''}" aria-label="تكرار السورة" onclick="toggleRepeat()">${icon('repeat')}</button><button class="pbtn" aria-label="السورة السابقة" onclick="playSura(${Math.max(1,n-1)})">${icon('prev')}</button><button class="play" aria-label="تشغيل أو إيقاف" onclick="togglePlay()">${icon('play')}</button><button class="pbtn" aria-label="السورة التالية" onclick="playSura(${Math.min(114,n+1)})">${icon('next')}</button></div><div class="navrow"><button class="browse ${i===0?'on':''}" onclick="go(0)">${icon('book')}تصفح</button>${navs.slice(1).map(([k,t],j)=>`<button aria-label="${t}" class="${i===j+1?'on':''}" onclick="go(${j+1})">${icon(k)}</button>`).join('')}</div>`}
 window.addEventListener('resize',fit);
 function full(){document.body.classList.toggle('full');fit()}
 function gestures(){let x,y,t,held=false,b=$('paper');
@@ -93,7 +50,7 @@ function options(){sheet('خيارات القراءة',`<div class="row"><button
 function changeSize(d){L.zoom=zoom=d?Math.max(0,Math.min(24,zoom+d)):0;fit()}
 const chips='<div class="chips"><button onclick="home()">السور</button><button onclick="parts()">الأجزاء</button><button onclick="bookmarks()">العلامات</button><button onclick="jumpPage()">صفحة</button></div>';
 function parts(){view(0,chips+J.slice(1,31).map((id,i)=>`<button class="line" onclick="read(${A[id].n},${A[id].id})"><b class="grow">الجزء ${ar(i+1)}</b>${Q[A[id].n-1].name} · ص ${ar(locate(P,id))}</button>`).join(''))}
-function tools(){let total=Object.keys(seen).length;view(7,`<h2>أدوات المسلم</h2><section><b>ختمتك · صفحات فتحتها ${ar(total)} من ٦٠٤</b><progress style="width:100%" max="604" value="${total}"></progress></section><div class="tiles">${[['book','الختمة','خطة قراءة يومية','plan()','#f6ecd2','#8a5a1d'],['dua','أذكار','الصباح والمساء','dhikr()','#e7f0e4','#4a7a3a'],['clock','مواقيت الصلاة','الأذان والتنبيهات','prayer()','#e4ecf6','#3a5f8a'],['compass','القبلة','اتجاه الكعبة','prayer()','#f6e4e4','#9a4a3a'],['list','عاداتي','متابعة الختمة','plan()','#efe6f6','#6a4a9a'],['bead','المسبحة','عدّاد التسبيح','dhikr()','#fdf3d8','#b8862f'],['mic','تصحيح التلاوة','المصحف يصحّح قراءتك','correctionOpen()','#e4f6f0','#2a7a6a'],['search','البحث','سور وآيات وملاحظات','home()','#f6ecd2','#8a5a1d'],['mark','العلامات','صفحاتك المحفوظة','bookmarks()','#f6e9d8','#96602a'],['moon','المظهر الليلي','نهاري / ليلي','night()','#e8e8f0','#4a4a7a']].map(([k,t,d,fn,bg,fg])=>`<button onclick="${fn}"><span class="tic" style="background:${bg};color:${fg}">${icon(k)}</span>${t}<small>${d}</small></button>`).join('')}</div>`)}
+function tools(){let total=Object.keys(seen).length;view(7,`<h2>أدوات المسلم</h2><section><b>ختمتك · صفحات فتحتها ${ar(total)} من ٦٠٤</b><progress style="width:100%" max="604" value="${total}"></progress></section><div class="tiles toolist">${[['book','الختمة','خطة قراءة يومية','plan()','#f6ecd2','#8a5a1d'],['dua','أذكار','الصباح والمساء','dhikr()','#e7f0e4','#4a7a3a'],['clock','مواقيت الصلاة','الأذان والتنبيهات','prayer()','#e4ecf6','#3a5f8a'],['compass','القبلة','اتجاه الكعبة','prayer()','#f6e4e4','#9a4a3a'],['list','عاداتي','متابعة الختمة','plan()','#efe6f6','#6a4a9a'],['bead','المسبحة','عدّاد التسبيح','dhikr()','#fdf3d8','#b8862f'],['mic','تصحيح التلاوة','المصحف يصحّح قراءتك','correctionOpen()','#e4f6f0','#2a7a6a'],['search','البحث','سور وآيات وملاحظات','home()','#f6ecd2','#8a5a1d'],['mark','العلامات','صفحاتك المحفوظة','bookmarks()','#f6e9d8','#96602a'],['moon','المظهر الليلي','نهاري / ليلي','night()','#e8e8f0','#4a4a7a']].map(([k,t,d,fn,bg,fg])=>`<button onclick="${fn}"><span class="tic" style="background:${bg};color:${fg}">${icon(k)}</span>${t}<small>${d}</small></button>`).join('')}</div>`)}
 function myNotes(){view(9,'<h2>ملاحظاتي</h2>');for(let key in notes){let [n,a]=key.split(':').map(Number),b=document.createElement('button');b.className='line';b.textContent=Q[n-1].name+' · '+ar(a)+' — '+notes[key];b.onclick=()=>{read(n,a);verse(starts[n]+a-1)};root.append(b)}if(!Object.keys(notes).length)root.insertAdjacentHTML('beforeend','<p>اضغط مطولًا على آية لإضافة ملاحظة.</p>')}
 function plan(){let days=+L.days||30;view(9,`<h2>خطة الختمة</h2><select onchange="L.days=this.value;plan()">${[7,10,15,20,30,60].map(d=>`<option value="${d}" ${d===days?'selected':''}>${ar(d)} يومًا</option>`).join('')}</select>`+Array.from({length:days},(_,i)=>`<button class="line" onclick="page(${1+Math.floor(i*604/days)})">اليوم ${ar(i+1)}　·　ص ${ar(1+Math.floor(i*604/days))} إلى ${ar(Math.floor((i+1)*604/days))}</button>`).join(''))}
 function books(){view(8,'<h2>كتب التفسير والمكتبة</h2><p>التفسير والترجمة متاحان دون إنترنت</p>'+[['التفسير الميسّر','مجمع الملك فهد · QuranEnc.com','#7a4a21'],['ترجمة المعاني الإنجليزية','Sahih International','#3a5f8a']].map(([t,d,c],i)=>`<button class="bookcard" onclick="volume(${i},${+L['vol'+i]||1})"><span class="bookcover" style="background:linear-gradient(160deg,${c},#3d2c17)">۞</span><span class="grow"><b>${t}</b><small style="display:block">${d}</small></span>‹</button>`).join(''))}

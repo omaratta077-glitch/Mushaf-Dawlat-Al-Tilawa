@@ -116,3 +116,36 @@ progress{accent-color:var(--gold)}
  header{left:50%;right:auto;transform:translateX(-50%);width:min(760px,100vw)}
  .floatcaps{left:50%;right:auto;transform:translateX(-50%);width:min(680px,94vw)}
 }
+/* v2 — مطابقة أدق للمرجع: صفحة ممتلئة، أزرار عائمة أكبر، مشغّل أيقونات */
+body{--bg:#ece5d5;--paper:#f4efe2;--line:#e3d8bd;background:#ece5d5}
+body.reading{background:#f4efe2}
+.paper{padding:104px 2px 188px}
+#ink{background:transparent;border:0;border-radius:0;box-shadow:none}
+.facsimile{border-radius:0}
+.circle{width:56px;height:56px;min-height:56px;background:rgba(255,255,255,.92);border:0;box-shadow:0 4px 16px rgba(93,55,20,.16);color:#4a3a22}
+.circle svg{width:25px;height:25px}
+.searchcap{flex:.58;height:56px;background:rgba(255,255,255,.92);border:0;box-shadow:0 4px 16px rgba(93,55,20,.16);justify-content:center;color:#4a3a22;font-size:16px}
+.subcap{background:rgba(255,255,255,.94);border:0;padding:4px 14px;font-size:12.5px;box-shadow:0 4px 14px rgba(93,55,20,.14)}
+nav{bottom:10px;left:10px;right:10px;border:0;border-radius:26px;padding:8px 14px 6px;box-shadow:0 12px 34px rgba(93,55,20,.20)}
+.player{border-bottom:0;padding:2px 2px 4px;gap:6px}
+.plabel b{font-size:14.5px}
+.plabel small{font-size:12px}
+.chev{color:var(--sub);font-size:15px}
+.pbtn{width:36px;height:36px;min-height:36px;background:none;color:#6b5a3e}
+.play{width:46px;height:46px;min-height:46px;background:linear-gradient(180deg,#9a6428,#7c4a12)}
+.play svg{width:22px;height:22px}
+.navrow{align-items:center;gap:2px}
+nav .navrow button{padding:8px 1px;border-radius:999px}
+nav .navrow svg{margin:0 auto;width:25px;height:25px}
+nav .navrow button.browse{flex:1.5;background:#f3e9d2;color:#7c4a12;font-weight:bold;font-size:15px;display:flex;align-items:center;justify-content:center;gap:7px;padding:11px 6px}
+nav .navrow button.browse svg{margin:0;width:22px;height:22px}
+nav .navrow button.on{background:#f3e9d2;color:#7c4a12}
+.floatcaps{bottom:150px;left:10px;right:10px}
+.cap{border:0;background:rgba(255,255,255,.95);padding:8px 15px;min-height:42px;box-shadow:0 4px 16px rgba(93,55,20,.16)}
+.captool{width:48px;height:48px;min-height:48px;border:0;background:rgba(255,255,255,.95);box-shadow:0 4px 16px rgba(93,55,20,.16)}
+.pagearrow{background:linear-gradient(180deg,#9a6428,#7c4a12);padding:9px 15px;min-height:42px}
+.toolist{grid-template-columns:1fr;gap:9px}
+.toolist button{display:flex;align-items:center;gap:13px;text-align:right;padding:13px 16px;border-radius:20px;border:0;box-shadow:0 4px 16px rgba(93,55,20,.10)}
+.toolist .tic{width:46px;height:46px;border-radius:50%;margin:0;flex:none}
+.toolist small{margin-top:1px}
+main{padding:112px 12px 168px}
