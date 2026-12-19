@@ -26,9 +26,10 @@
      فتقسيم الآيات يأتي من قاعدة ayahinfo_800 (Quran for Android) كما
      قبل، لكن إحداثياتها لا تُستخدم خامًا: تُعايَر بتحويل أفيني
      (إزاحة + مقياس لكل محور) يُقاس من هندسة الصفحات الرسمية المرسومة
-     نفسها — مواضع أسطر الحبر وامتداداتها مقابل أسطر ayahinfo — في
-     عيّنة صفحات كاملة (15 سطرًا)، مع فحص بقايا المطابقة ورفض النتيجة
-     إن تجاوزت الحدود. التفاصيل والفروق في assets/SOURCES.md.
+     نفسها في عيّنة صفحات كاملة (15 سطرًا): يُمحى الإطار المستمر
+     وتُعزل كتلة النص، ثم مطابقة نطاقات أسطر الحبر أو مقارنة صندوق
+     حبر الكتلة بصندوق الأسطر، ولا يُقبل تحويل إلا إن غطّت صناديق
+     الأسطر المحوّلة 80%+ من حبر الكتلة. التفاصيل في assets/SOURCES.md.
   5. يتحقق: 604 صور بالأبعاد المطلوبة وغير فارغة، ومجموعات آيات كل
      صفحة تطابق assets/pages.js، والمجموع 6236 آية، ويكتب
      assets/madani/manifest.json بسجل المصدر والمعايرة.
@@ -328,53 +329,199 @@ def load_ayahinfo(zip_path: Path, verify_sha: bool):
     return boxes, lines
 
 
-def _bands(img, scale: float):
-    """نطاقات أسطر الحبر (y0,y1,x0,x1) بالبكسل في الصورة المولّدة.
+def _ink_mask(img):
+    """قناع حبر ثنائي: 255 للحبر و0 لغيره."""
+    return img.convert("L").point(lambda v: 255 if v < 200 else 0)
 
-    إسقاط أفقي بعتبة 2% من العرض يتجاهل خطوط الإطار العمودية الرفيعة؛
-    وامتداد x لكل نطاق بعتبة 5% من ارتفاعه يتجاهل خطوط الإطار الأفقية.
-    """
-    gray = img.convert("L").point(lambda v: 255 if v < 200 else 0)
-    w, h = gray.size
+
+def _col_frac(mask) -> list[float]:
     from PIL import Image as _Im
-    row_mean = list(gray.resize((1, h), _Im.BOX).getdata())  # متوسط كل صف
-    thr = 0.02 * 255
-    bands, start = [], None
-    for y, v in enumerate(row_mean):
-        if v > thr and start is None:
-            start = y
-        elif v <= thr and start is not None:
-            bands.append([start, y])
-            start = None
-    if start is not None:
-        bands.append([start, h])
-    merged: list[list] = []
-    gap = max(2, round(3 * scale))
-    for b in bands:
-        if merged and b[0] - merged[-1][1] <= gap:
-            merged[-1][1] = b[1]
-        else:
-            merged.append(b)
-    result = []
-    for y0, y1 in merged:
-        if y1 - y0 < max(3, round(4 * scale)):  # خطوط إطار أفقية رفيعة
+    w, h = mask.size
+    return [v / 255 for v in mask.resize((w, 1), _Im.BOX).getdata()]
+
+
+def _row_frac(mask) -> list[float]:
+    from PIL import Image as _Im
+    w, h = mask.size
+    return [v / 255 for v in mask.resize((1, h), _Im.BOX).getdata()]
+
+
+def _runs(flags: list[bool], max_gap: int) -> list[tuple[int, int]]:
+    """مجموعات متصلة من True مع دمج فجوات لا تتجاوز max_gap."""
+    runs: list[list[int]] = []
+    for i, flag in enumerate(flags):
+        if not flag:
             continue
-        col_mean = list(gray.crop((0, y0, w, y1)).resize((w, 1), _Im.BOX).getdata())
-        xs = [x for x, v in enumerate(col_mean) if v > 0.05 * 255]
+        if runs and i - runs[-1][1] <= max_gap:
+            runs[-1][1] = i + 1
+        else:
+            runs.append([i, i + 1])
+    return [(s, e) for s, e in runs]
+
+
+def _main_run(frac: list[float], thr: float, max_gap: int):
+    """المجموعة الأكبر كتلة حبر فوق العتبة، أو None."""
+    runs = _runs([v > thr for v in frac], max_gap)
+    if not runs:
+        return None
+    return max(runs, key=lambda r: sum(frac[r[0]:r[1]]))
+
+
+def _frame_removed(mask, scale: float):
+    """يمحو خطوط الإطار المستمرة: أعمدة حبرها >55% من الارتفاع
+    (خطوط/زخارف جانبية متصلة من أعلى الصفحة لأسفلها، بينما عمود نص
+    لا يتجاوز عادة ربع الارتفاع لفراغات ما بين الأسطر) وصفوف حبرها
+    >80% من العرض (خطوط إطار أفقية، بينما صف نص لا يمتلئ هكذا).
+    بلا هذا المحو يضيف الإطار حبرًا في كل صف فتندمج أسطر النص في
+    نطاق واحد وتفشل المعايرة كلها رغم سلامة الصفحات."""
+    from PIL import ImageDraw
+    w, h = mask.size
+    bad_cols = [x for x, v in enumerate(_col_frac(mask)) if v > 0.55]
+    bad_rows = [y for y, v in enumerate(_row_frac(mask)) if v > 0.80]
+    stats = {"frame_cols_frac": round(len(bad_cols) / w, 4),
+             "frame_rows_frac": round(len(bad_rows) / h, 4)}
+    if len(bad_cols) > 0.35 * w:
+        bad_cols = []  # ليس إطارًا بل صورة شاذة؛ لا نمحو ثلث الصفحة
+    if len(bad_rows) > 0.35 * h:
+        bad_rows = []
+    if not bad_cols and not bad_rows:
+        return mask, stats
+    cleaned = mask.copy()
+    draw = ImageDraw.Draw(cleaned)
+    pad = max(1, round(1.5 * scale))
+    bad_col_set = set(bad_cols)
+    for s, e in _runs([x in bad_col_set for x in range(w)], 0):
+        draw.rectangle([max(0, s - pad), 0, min(w - 1, e - 1 + pad), h - 1], fill=0)
+    bad_row_set = set(bad_rows)
+    for s, e in _runs([y in bad_row_set for y in range(h)], 0):
+        draw.rectangle([0, max(0, s - pad), w - 1, min(h - 1, e - 1 + pad)], fill=0)
+    return cleaned, stats
+
+
+def _text_block(mask, scale: float):
+    """صندوق كتلة النص (x0,y0,x1,y1) بالبكسل بعد محو الإطار، أو None.
+
+    العزل بملامح الإسقاط: أعمدة النص حبرها مستدام عبر الأسطر فتكوّن
+    أوسع مجموعة كتلةً في الشريط الأوسط من الصفحة (بعيدًا عن إطاري
+    الأعلى والأسفل)، والإطار الجانبي والميداليات مجموعات منفصلة
+    بفراغات. ثم أسطر الحبر داخل ذلك النطاق الأفقي تتجمع في عنقود
+    واحد (فجوات الأسطر صغيرة) منفصل عن الترويسة ورقم الصفحة
+    بفجوات أكبر، فيُختار العنقود الأكبر كتلة. أخيرًا تُقاس حدود
+    الحبر الفعلية داخل العنقود لا حدود المجموعات التقريبية."""
+    w, h = mask.size
+    mid = mask.crop((0, round(0.15 * h), w, round(0.85 * h)))
+    x_run = _main_run(_col_frac(mid), 0.04, max(4, round(0.015 * w)))
+    if x_run is None or x_run[1] - x_run[0] < 0.35 * w:
+        return None
+    rows = _row_frac(mask.crop((x_run[0], 0, x_run[1], h)))
+    bands = [(s, e) for s, e in _runs([v > 0.02 for v in rows],
+                                      max(2, round(0.008 * h)))
+             if e - s >= max(3, round(4 * scale))]
+    if not bands:
+        return None
+    # عناقيد الأسطر: فجوة أكبر من 3% من الارتفاع تفصل الترويسة/الرقم
+    clusters: list[list[tuple[int, int]]] = [[bands[0]]]
+    for band in bands[1:]:
+        if band[0] - clusters[-1][-1][1] > 0.03 * h:
+            clusters.append([band])
+        else:
+            clusters[-1].append(band)
+    cluster = max(clusters,
+                  key=lambda c: sum(sum(rows[s:e]) for s, e in c))
+    y0, y1 = cluster[0][0], cluster[-1][1]
+    if y1 - y0 < 0.35 * h:
+        return None
+    # إعادة قياس النطاق الأفقي داخل عنقود الأسطر وحده
+    cols = _col_frac(mask.crop((0, y0, w, y1)))
+    x_run = _main_run(cols, 0.03, max(4, round(0.008 * w))) or x_run
+    if x_run[1] - x_run[0] < 0.35 * w:
+        return None
+    crop = mask.crop((x_run[0], y0, x_run[1], y1))
+    xs = [x for x, v in enumerate(_col_frac(crop)) if v > 0.003]
+    ys = [y for y, v in enumerate(_row_frac(crop)) if v > 0.003]
+    if not xs or not ys:
+        return None
+    return (x_run[0] + xs[0], y0 + ys[0],
+            x_run[0] + xs[-1] + 1, y0 + ys[-1] + 1)
+
+
+def _bands_from_mask(mask, scale: float, block) -> list[tuple[int, int, int, int]]:
+    """نطاقات أسطر الحبر (y0,y1,x0,x1) بالبكسل داخل كتلة النص فقط؛
+    الإطار خارج الكتلة لا يدمج الأسطر ولا يدخل امتداداتها."""
+    x_lo, _, x_hi, _ = block
+    h = mask.size[1]
+    rows = _row_frac(mask.crop((x_lo, 0, x_hi, h)))
+    bands = [(s, e) for s, e in _runs([v > 0.02 for v in rows],
+                                      max(2, round(3 * scale)))
+             if e - s >= max(3, round(4 * scale))]
+    result = []
+    for y0, y1 in bands:
+        cols = _col_frac(mask.crop((x_lo, y0, x_hi, y1)))
+        xs = [x for x, v in enumerate(cols) if v > 0.05]
         if not xs:
             continue
-        # خط إطار عمودي يظهر كأعمدة معزولة عند الحافة مفصولة بفراغ واسع
-        # عن كتلة النص؛ الامتداد الصحيح هو أوسع مجموعة متصلة لا الكل.
-        runs, run_start, prev = [], xs[0], xs[0]
-        for x in xs[1:]:
-            if x - prev > max(8, round(6 * scale)):
-                runs.append((run_start, prev + 1))
-                run_start = x
-            prev = x
-        runs.append((run_start, prev + 1))
-        x0, x1 = max(runs, key=lambda r: r[1] - r[0])
-        result.append((y0, y1, x0, x1))
+        # امتداد السطر من أول حبر لآخره داخل الكتلة؛ فراغات الكلمات
+        # داخل السطر لا تقسّمه (الكتلة عُزلت عن الإطار أصلًا)
+        result.append((y0, y1, x_lo + xs[0], x_lo + xs[-1] + 1))
     return result
+
+
+def _bands(img, scale: float):
+    """نطاقات أسطر الحبر بعد محو الإطار وعزل كتلة النص."""
+    mask, _ = _frame_removed(_ink_mask(img), scale)
+    block = _text_block(mask, scale)
+    if block is None:
+        return []
+    return _bands_from_mask(mask, scale, block)
+
+
+def _coverage(mask, block, line_boxes, tf, scale: float):
+    """(نسبة حبر كتلة النص داخل صناديق الأسطر المحوّلة، أسطر فيها حبر).
+
+    هذا هو التحقق المستقل من أي تحويل: صناديق الأسطر الصحيحة تغطي
+    حبر الحروف وعلاماتها كلها تقريبًا، وتحويل خاطئ الإزاحة/المقياس
+    يترك حبرًا كثيرًا في فجوات الأسطر وخارج الصناديق."""
+    from PIL import Image, ImageChops, ImageDraw
+    ax, bx, ay, by = tf
+    crop = mask.crop(block)
+    total = crop.histogram()[255]
+    if total == 0:
+        return 0.0, 0
+    boxes_img = Image.new("L", crop.size, 0)
+    draw = ImageDraw.Draw(boxes_img)
+    lines_with_ink = 0
+    for lx0, ly0, lx1, ly1 in line_boxes:
+        x0 = round((ax * lx0 + bx) * scale) - block[0]
+        x1 = round((ax * lx1 + bx) * scale) - block[0]
+        y0 = round((ay * ly0 + by) * scale) - block[1]
+        y1 = round((ay * ly1 + by) * scale) - block[1]
+        draw.rectangle([x0, y0, max(x0, x1 - 1), max(y0, y1 - 1)], fill=255)
+        line_crop = mask.crop((max(0, x0 + block[0]), max(0, y0 + block[1]),
+                               min(mask.size[0], x1 + block[0]),
+                               min(mask.size[1], y1 + block[1])))
+        if line_crop.size[0] and line_crop.size[1]:
+            ink = line_crop.histogram()[255]
+            if ink > 0.01 * line_crop.size[0] * line_crop.size[1]:
+                lines_with_ink += 1
+    inside = ImageChops.multiply(crop, boxes_img).histogram()[255]
+    return inside / total, lines_with_ink
+
+
+def _bbox_transform(line_boxes, block, scale: float):
+    """تحويل من مقارنة صندوق حبر كتلة النص بصندوق أسطر ayahinfo.
+
+    حدود الصندوقين هي حدود حروف فعلية (أقصى حرف يمينًا/يسارًا في
+    أسطر مضبوطة، وأعلى/أسفل حرف في أول/آخر سطر) فيعطي مقياسًا
+    وإزاحة لكل محور حتى لو اندمجت نطاقات الأسطر بزخرفة."""
+    lx0 = min(b[0] for b in line_boxes); lx1 = max(b[2] for b in line_boxes)
+    ly0 = min(b[1] for b in line_boxes); ly1 = max(b[3] for b in line_boxes)
+    ix0, iy0, ix1, iy1 = [v / scale for v in block]
+    if lx1 <= lx0 or ly1 <= ly0:
+        return None
+    ax = (ix1 - ix0) / (lx1 - lx0); ay = (iy1 - iy0) / (ly1 - ly0)
+    if not (0.5 < ax < 1.6 and 0.5 < ay < 1.6 and 0.75 < ax / ay < 1.33):
+        return None
+    return ax, ix0 - ax * lx0, ay, iy0 - ay * ly0
 
 
 def _fit_affine(points: list[tuple[float, float]]) -> tuple[float, float, list[float]]:
@@ -394,27 +541,73 @@ def calibrate(lines, page_images: dict[int, Path], scale: float,
               force: bool = False) -> dict:
     """يقيس تحويل فضاء ayahinfo (800x1294) إلى فضاء الصورة الرسمية.
 
-    عيّنة: صفحات كاملة من 15 سطرًا في ayahinfo (بلا ترويسة سورة غالبًا)،
-    موزعة على المصحف. تُطابَق نطاقات الحبر بالأسطر بالترتيب عند تساوي
-    العدد فقط؛ غير ذلك تُستبعد الصفحة من العيّنة ولا تُخمَّن.
-    """
+    عيّنة: صفحات كاملة من 15 سطرًا في ayahinfo، موزعة على المصحف.
+    لكل صفحة يُمحى الإطار المستمر وتُعزل كتلة النص أولًا، ثم مساران:
+    (1) مطابقة نطاقات أسطر الحبر بالأسطر عند تساوي العدد، وهي الأدق؛
+    (2) مقارنة صندوق حبر الكتلة بصندوق الأسطر، وتنجح حتى لو اندمجت
+    النطاقات بزخرفة. لا يُقبل أي مسار إلا بتحقق تغطية مستقل: صناديق
+    الأسطر المحوّلة يجب أن تغطي 80%+ من حبر الكتلة وسيطًا عبر
+    العيّنة، وإلا رُفضت المعايرة برسالة تشخيصية لا بتخمين."""
     from PIL import Image
     candidates = [p for p in range(3, PAGES + 1)
                   if len(lines[p]) == 15 and p in page_images]
     if len(candidates) > 16:  # عيّنة موزعة بانتظام
         step = len(candidates) / 16
         candidates = [candidates[int(i * step)] for i in range(16)]
-    # نطاق زائد في الأعلى/الأسفل قد يكون زخرفة إطار أو رقم صفحة، وحذف
-    # الأول أو الأخير قد يعطيان 15 معًا؛ فلا يُخمَّن: تُجرَّب تفسيرات
-    # كل صفحة فرضياتٍ وتُختار المطابقة الأفضل عبر العيّنة كلها.
-    samples = []  # (صفحة, [تفسيرات النطاقات الممكنة])
+    data: dict[int, dict] = {}
     for p in candidates:
         with Image.open(page_images[p]) as img:
-            bands = _bands(img, scale)
-        cands = []
-        for cand in (bands, bands[1:], bands[:-1], bands[1:-1]):
-            if len(cand) == 15 and cand not in cands:
-                cands.append(cand)
+            mask, frame = _frame_removed(_ink_mask(img), scale)
+        block = _text_block(mask, scale)
+        if block is None:
+            continue
+        data[p] = {"mask": mask, "block": block, "frame": frame,
+                   "bands": _bands_from_mask(mask, scale, block),
+                   "bbox_tf": _bbox_transform(lines[p], block, scale)}
+
+    def coverage_of(pages, tf):
+        covs, ink_lines = [], []
+        for p in pages:
+            cov, n = _coverage(data[p]["mask"], data[p]["block"],
+                               lines[p], tf, scale)
+            covs.append(cov); ink_lines.append(n)
+        return covs, ink_lines
+
+    def _q(vals, frac):
+        s = sorted(vals)
+        return s[int(frac * (len(s) - 1))]
+
+    def stats_for(method, pages, tf, resid_x, resid_y, line_pairs):
+        covs, ink_lines = coverage_of(pages, tf)
+        return {
+            "method": method, "sample_pages": pages,
+            "line_pairs": line_pairs,
+            "x": {"scale": tf[0], "offset": tf[1]},
+            "y": {"scale": tf[2], "offset": tf[3]},
+            # أكبر المحورين حتى لا يخفي وسيط مدمج إزاحة محور كامل
+            "residual_median_px": max(statistics.median(resid_x),
+                                      statistics.median(resid_y)),
+            "residual_p95_px": max(_q(resid_x, 0.95), _q(resid_y, 0.95)),
+            "residual_max_px": max(resid_x + resid_y),
+            "coverage_median": round(statistics.median(covs), 4),
+            "coverage_min": round(min(covs), 4),
+            "lines_with_ink_median": statistics.median(ink_lines),
+            "frame_cols_frac_median": statistics.median(
+                [data[p]["frame"]["frame_cols_frac"] for p in pages]),
+            "frame_rows_frac_median": statistics.median(
+                [data[p]["frame"]["frame_rows_frac"] for p in pages]),
+        }
+
+    # ---- المسار الأول: نطاقات الأسطر داخل كتلة النص
+    # نطاقات زائدة فوق الأسطر وتحتها (زخرفة إطار، ترويسة، رقم صفحة)
+    # لا تُخمَّن إزالتها: كل نافذة 15 نطاقًا متتاليًا فرضية، وتُختار
+    # المطابقة الأفضل عبر العيّنة كلها ببقايا التحويل وتغطية الحبر.
+    samples = []
+    for p in candidates:
+        if p not in data:
+            continue
+        bands = data[p]["bands"]
+        cands = [bands[i:i + 15] for i in range(len(bands) - 14)]
         if cands:
             samples.append((p, cands))
 
@@ -426,12 +619,11 @@ def calibrate(lines, page_images: dict[int, Path], scale: float,
         return xp, yp
 
     def median_resid(p, bands, ax, bx, ay, by):
-        # أكبر وسيطي المحورين: الوسيط المدمج يخفي إزاحة محور كامل
-        # لأن نقاط x ضعف نقاط y عددًا.
         xp, yp = points(p, bands)
         return max(statistics.median([abs(ax * x + bx - y) for x, y in xp]),
                    statistics.median([abs(ay * x + by - y) for x, y in yp]))
 
+    band_stats = None
     best = None  # (وسيط بقايا العيّنة, ax, bx, ay, by)
     for p, cands in samples[:6]:
         for bands in cands:
@@ -442,11 +634,11 @@ def calibrate(lines, page_images: dict[int, Path], scale: float,
                 for q, qc in samples)
             if best is None or score < best[0]:
                 best = (score, ax, bx, ay, by)
-    x_pts: list[tuple[float, float]] = []
-    y_pts: list[tuple[float, float]] = []
-    used = []
     if best is not None:
         _, ax, bx, ay, by = best
+        x_pts: list[tuple[float, float]] = []
+        y_pts: list[tuple[float, float]] = []
+        used = []
         for p, cands in samples:
             bands = min(cands, key=lambda c: median_resid(p, c, ax, bx, ay, by))
             if median_resid(p, bands, ax, bx, ay, by) > 8:
@@ -454,30 +646,71 @@ def calibrate(lines, page_images: dict[int, Path], scale: float,
             used.append(p)
             xp, yp = points(p, bands)
             x_pts += xp; y_pts += yp
-    if len(used) < 6:
-        raise fail(f"معايرة المناطق: {len(used)} صفحات عيّنة صالحة فقط (يلزم 6+)؛ "
-                   "قد تختلف هندسة الصفحة الرسمية جذريًا (إطار/هوامش) — "
-                   "افحص صفحة مولّدة بصريًا قبل أي تجاوز. "
-                   "التجاوز الصريح: --zones-identity أو --force-calibration.")
-    ax, bx, rx = _fit_affine(x_pts)
-    ay, by, ry = _fit_affine(y_pts)
-    # إحصاءات بأكبر المحورين حتى لا يخفي وسيط مدمج إزاحة محور كامل
-    def _q(vals, frac):
-        s = sorted(vals)
-        return s[int(frac * (len(s) - 1))]
-    stats = {
-        "sample_pages": used, "line_pairs": len(y_pts),
-        "x": {"scale": ax, "offset": bx}, "y": {"scale": ay, "offset": by},
-        "residual_median_px": max(statistics.median(rx), statistics.median(ry)),
-        "residual_p95_px": max(_q(rx, 0.95), _q(ry, 0.95)),
-        "residual_max_px": max(rx + ry),
-    }
-    if not force and (stats["residual_median_px"] > 3 or stats["residual_p95_px"] > 8):
-        raise fail("معايرة المناطق غير مطمئنة: وسيط البقايا "
-                   f"{stats['residual_median_px']:.1f}px وp95 "
-                   f"{stats['residual_p95_px']:.1f}px (بالفضاء المنطقي 800x1294)؛ "
-                   "افحص الصفحات بصريًا، والتجاوز الصريح --force-calibration.")
-    return stats
+        if len(used) >= 6:
+            ax, bx, rx = _fit_affine(x_pts)
+            ay, by, ry = _fit_affine(y_pts)
+            band_stats = stats_for("line-bands", used, (ax, bx, ay, by),
+                                   rx, ry, len(y_pts))
+
+    # ---- المسار الثاني: صندوق حبر كتلة النص مقابل صندوق الأسطر
+    bbox_stats = None
+    per_page = {p: data[p]["bbox_tf"] for p in data
+                if data[p]["bbox_tf"] is not None}
+    if len(per_page) >= 6:
+        med = tuple(statistics.median([tf[i] for tf in per_page.values()])
+                    for i in range(4))
+        inliers = [p for p, tf in per_page.items()
+                   if abs(tf[0] - med[0]) <= 0.02 and abs(tf[2] - med[2]) <= 0.02
+                   and abs(tf[1] - med[1]) <= 10 and abs(tf[3] - med[3]) <= 10]
+        if len(inliers) >= 6:
+            med = tuple(statistics.median([per_page[p][i] for p in inliers])
+                        for i in range(4))
+            # بقايا الصندوق: انحراف تحويل كل صفحة عن الوسيط عند زوايا
+            # صندوق الأسطر، لكل محور على حدة
+            resid_x, resid_y = [], []
+            for p in inliers:
+                tf = per_page[p]
+                lx0 = min(b[0] for b in lines[p]); lx1 = max(b[2] for b in lines[p])
+                ly0 = min(b[1] for b in lines[p]); ly1 = max(b[3] for b in lines[p])
+                resid_x += [abs((tf[0] - med[0]) * lx + tf[1] - med[1])
+                            for lx in (lx0, lx1)]
+                resid_y += [abs((tf[2] - med[2]) * ly + tf[3] - med[3])
+                            for ly in (ly0, ly1)]
+            bbox_stats = stats_for("text-block-bbox", inliers, med,
+                                   resid_x, resid_y, 15 * len(inliers))
+
+    def acceptable(st, resid_limit):
+        return (st is not None
+                and st["residual_median_px"] <= resid_limit
+                and st["residual_p95_px"] <= 8
+                and st["coverage_median"] >= 0.80
+                and st["coverage_min"] >= 0.65
+                and st["lines_with_ink_median"] >= 13)
+
+    if acceptable(band_stats, 3):
+        return band_stats
+    if acceptable(bbox_stats, 6):
+        return bbox_stats
+    if force and (band_stats is not None or bbox_stats is not None):
+        # تجاوز صريح بعد فحص بصري: الأفضل تغطيةً بين المسارين
+        chosen = max((s for s in (band_stats, bbox_stats) if s is not None),
+                     key=lambda s: s["coverage_median"])
+        chosen["forced"] = True
+        return chosen
+
+    def describe(st):
+        if st is None:
+            return "لا تقدير"
+        return (f"{len(st['sample_pages'])} صفحة، وسيط بقايا "
+                f"{st['residual_median_px']:.1f}px، تغطية حبر وسيطها "
+                f"{st['coverage_median']:.0%} وأدناها {st['coverage_min']:.0%}")
+    raise fail(
+        f"معايرة المناطق مرفوضة: عُزلت كتلة النص في {len(data)} من "
+        f"{len(candidates)} صفحة عيّنة؛ مسار نطاقات الأسطر: "
+        f"{describe(band_stats)}؛ مسار صندوق الكتلة: {describe(bbox_stats)} "
+        "(يلزم 6+ صفحات ووسيط تغطية حبر 80%+ وبقايا صغيرة). "
+        "هندسة الصفحة الرسمية لا تطابق ayahinfo بهذا التحويل — افحص "
+        "صفحة مولّدة بصريًا، والتجاوز الصريح بعد الفحص --force-calibration.")
 
 
 def transform_boxes(boxes, calib: dict | None):
@@ -575,9 +808,12 @@ def main(argv=None) -> int:
               "(--zones-identity).", file=sys.stderr)
     else:
         calib = calibrate(lines, page_images, scale, args.force_calibration)
-        print(f"معايرة المناطق: {len(calib['sample_pages'])} صفحة عيّنة، "
+        print(f"معايرة المناطق ({calib['method']}): "
+              f"{len(calib['sample_pages'])} صفحة عيّنة، "
               f"وسيط بقايا {calib['residual_median_px']:.2f}px، "
-              f"p95 {calib['residual_p95_px']:.2f}px (فضاء 800x1294).")
+              f"p95 {calib['residual_p95_px']:.2f}px (فضاء 800x1294)، "
+              f"تغطية حبر وسيطها {calib['coverage_median']:.0%} "
+              f"وأدناها {calib['coverage_min']:.0%}.")
     zones = transform_boxes(boxes, calib)
 
     pages_idx = json.loads((ASSETS / "pages.js").read_text(encoding="utf-8")
