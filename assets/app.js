@@ -11,15 +11,23 @@ function oldGo(i){[home,bookmarks,audio,prayer,dhikr][i]()}
 function oldBack(){if(mode||$('find')?.value){home();return true}return false}
 const norm=s=>s.replace(/[أإآٱ]/g,'ا').replace(/[ى]/g,'ي').replace(/[ـ\u064b-\u065f\u0670\u06d6-\u06ed]/g,'').replace(/\s+/g,' ').trim();
 const idx=Q.map(s=>s.verses.map(v=>norm(v.text)));
+let searchTab=0;
 function home(){
- let [n,a]=get('last',[1,1]);
- view(0,chips+`<section class="hero"><small>${L.last?'متابعة القراءة':'بداية القراءة'}</small><h2>سورة ${Q[n-1].name} · آية ${ar(a)}</h2><button onclick="read(${n},${a})">${L.last?'متابعة':'اقرأ الآن'}　←</button></section>
- <input id="find" type="search" placeholder="ابحث باسم السورة أو بكلمات من الآية" oninput="search(this.value)"><div id="results"></div>`);search('')}
+ let [n,a]=get('last',[1,1]),recent=get('recent',[]);
+ view(0,`<section class="hero"><small>${L.last?'متابعة القراءة':'بداية القراءة'}</small><h2>سورة ${Q[n-1].name} · آية ${ar(a)}</h2><button onclick="read(${n},${a})">${L.last?'متابعة':'اقرأ الآن'}　←</button></section>
+ <div class="bigsearch"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 10A7 7 0 1 1 3 10A7 7 0 1 1 17 10M15 15L21 21"/></svg><input id="find" type="search" placeholder="ابحث باسم السورة أو بكلمات من الآية" oninput="search(this.value)" onchange="saveRecent(this.value)"></div>
+ <div class="chips">${['الكل','السورة','نص القرآن','ملاحظاتي'].map((t,i)=>`<button class="${searchTab===i?'on':''}" onclick="searchTab=${i};home();$('find').value=L.q||'';search(L.q||'')">${t}</button>`).join('')}</div>
+ ${recent.length?`<h3>عمليات بحث أخيرة</h3><div class="chips">${recent.map(r=>`<button onclick="$('find').value='${r.replace(/'/g,'')}';search('${r.replace(/'/g,'')}')">${r}</button>`).join('')}</div>`:''}
+ <div id="results"></div>
+ <h3>كتب التفسير</h3>${[['التفسير الميسّر','مجمع الملك فهد · دون إنترنت','#7a4a21',0],['ترجمة المعاني الإنجليزية','Sahih International','#3a5f8a',1]].map(([t,d,c,i])=>`<button class="bookcard" onclick="volume(${i},${+L['vol'+i]||1})"><span class="bookcover" style="background:linear-gradient(160deg,${c},#3d2c17)">۞</span><span class="grow"><b>${t}</b><small style="display:block">${d}</small></span>‹</button>`).join('')}`);search('')}
+function saveRecent(q){q=q.trim();if(!q)return;let r=get('recent',[]).filter(x=>x!==q);r.unshift(q);set('recent',r.slice(0,6))}
 function link(n,a,txt){return `<button class="line" onclick="read(${n},${a})"><span class="badge">${ar(n)}</span><div class="grow"><b>${Q[n-1].name}</b>　<small>${txt?'آية '+ar(a):ar(Q[n-1].verses.length)+' آية'}</small>${txt?'<div>'+txt+'</div>':''}</div>‹</button>`}
-function search(q,limit=40){let k=norm(q),h='',count=0;
- for(let s of Q)if(norm(s.name).includes(k)||String(s.id)===k)h+=link(s.id,1);
- if(k)Q.forEach((s,i)=>idx[i].forEach((v,j)=>{if(v.includes(k)&&++count<=limit)h+=link(i+1,j+1,s.verses[j].text)}));
- $('results').innerHTML=(k?'<small>الآيات المطابقة　'+ar(count)+'</small>':'<h3>فهرس السور　<small>١١٤ سورة</small></h3>')+h+(count>limit?`<button onclick="search($('find').value,${limit+40})">عرض المزيد</button>`:'')}
+function search(q,limit=40){L.q=q;let k=norm(q),h='',count=0;
+ if(searchTab===3){for(let key in (typeof notes!=='undefined'?notes:{})){let [n,a]=key.split(':').map(Number);if(!k||norm(notes[key]).includes(k))h+=link(n,a,notes[key])}
+  $('results').innerHTML='<h3>ملاحظاتي</h3>'+(h||'<section>لا ملاحظات مطابقة. اضغط مطولًا على آية لإضافة ملاحظة.</section>');return}
+ if(searchTab!==2)for(let s of Q)if(norm(s.name).includes(k)||String(s.id)===k)h+=link(s.id,1);
+ if(k&&searchTab!==1)Q.forEach((s,i)=>idx[i].forEach((v,j)=>{if(v.includes(k)&&++count<=limit)h+=link(i+1,j+1,s.verses[j].text)}));
+ $('results').innerHTML=(k?'<small>النتائج المطابقة　'+ar(count)+'</small>':'<h3>فهرس السور　<small>١١٤ سورة</small></h3>')+h+(count>limit?`<button onclick="search($('find').value,${limit+40})">عرض المزيد</button>`:'')}
 function listRead(n,a=1){
  const s=Q[n-1];current=n;set('last',[n,a]);
  view(5,`<div class="row bar"><button onclick="home()">الفهرس</button><b>${s.name}</b><button onclick="resize(2)">أ+</button><button onclick="resize(-2)">أ−</button><button onclick="audio(${n})">▷</button></div>
