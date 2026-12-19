@@ -2,6 +2,7 @@
 set -eu
 cd "$(dirname "$0")"
 if [ ! -f assets/madani/page604.png ] || [ ! -f assets/zones.js ]; then
+  python3 -c 'import cairosvg, PIL' 2>/dev/null || python3 -m pip install --user cairosvg Pillow || python3 -m pip install --user --break-system-packages cairosvg Pillow || python3 -m pip install --break-system-packages cairosvg Pillow
   python3 prepare_pages.py
 fi
 B=${BUILD_TOOLS:-$ANDROID_HOME/build-tools/35.0.0}
