@@ -8,12 +8,17 @@ import android.speech.*;
 import android.webkit.*;
 import android.widget.Toast;
 import java.io.*;
+import java.lang.reflect.*;
 import java.net.*;
 import java.util.*;
 import org.json.*;
 public class Main extends Activity {
  WebView web; MediaPlayer player; boolean ready; String chosen;
  SpeechRecognizer recognizer; boolean wantCorrection;
+ // محرك التسميع Golden-Quran/tasmee-engine (اختياري وقت البناء): يُستدعى بالانعكاس
+ // حتى يبقى التطبيق قابلًا للبناء والعمل بدونه، فيرجع لتعرف SpeechRecognizer أعلاه.
+ Object tasmeeChecker; boolean wantTasmee;
+ int pendingSura,pendingFrom,pendingTo; String pendingWords;
  SharedPreferences prefs;
  public void onCreate(Bundle b){
   super.onCreate(b); prefs=getSharedPreferences("local",0);
@@ -43,6 +48,7 @@ public class Main extends Activity {
 
   // تصحيح التلاوة: تعرف صوتي عربي يمرر النتائج المؤقتة والنهائية للواجهة
   @JavascriptInterface public void startCorrection(){runOnUiThread(()->{
+   wantTasmee=false;
    if(checkSelfPermission("android.permission.RECORD_AUDIO")!=0){
     requestPermissions(new String[]{"android.permission.RECORD_AUDIO"},7);return;}
    beginCorrection();
@@ -51,6 +57,32 @@ public class Main extends Activity {
    wantCorrection=false;
    if(recognizer!=null)recognizer.cancel();
   });}
+  // محرك التسميع: الواجهة تفضّله إن توفرت مكتبته ونموذجه في APK، وإلا ترجع لما فوق.
+  @JavascriptInterface public boolean tasmeeAvailable(){return tasmeePresent();}
+  // عدد كلمات كل آية عند المحرك (جدول المقاطع)، لمطابقته مع نص الواجهة قبل البدء.
+  // يعيد "" عند غياب المكتبة أو تعذّر قراءة الجدول، فتستخدم الواجهة الاحتياطي.
+  @JavascriptInterface public String tasmeeWordCounts(int sura,int from,int to){
+   try{
+    List<?> ayahs=tasmeeSnapshot(sura,from,to,null);
+    if(ayahs==null||ayahs.isEmpty())return "";
+    JSONArray counts=new JSONArray();
+    for(Object a:ayahs)counts.put(((List<?>)call(a,"getWords")).size());
+    return counts.toString();
+   }catch(Throwable e){return "";}
+  }
+  // wordsJson: مصفوفة آيات، كل آية مصفوفة كلمات المصحف كما تعرضها الواجهة.
+  // يعيد false فورًا إن غابت المكتبة، فتبدأ الواجهة التعرف الاحتياطي دون انتظار.
+  @JavascriptInterface public boolean startTasmee(int sura,int from,int to,String wordsJson){
+   if(sura<1||sura>114||from<1||to<from||to-from>9||!tasmeePresent())return false;
+   runOnUiThread(()->{
+    pendingSura=sura;pendingFrom=from;pendingTo=to;pendingWords=wordsJson;wantTasmee=true;
+    if(checkSelfPermission("android.permission.RECORD_AUDIO")!=0){
+     requestPermissions(new String[]{"android.permission.RECORD_AUDIO"},7);return;}
+    beginTasmee();
+   });
+   return true;
+  }
+  @JavascriptInterface public void stopTasmee(){runOnUiThread(()->stopTasmeeChecker());}
   @JavascriptInterface public void share(String text){runOnUiThread(()->startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,text),"مشاركة الآية")));}
   @JavascriptInterface public void copy(String text){((android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(android.content.ClipData.newPlainText("آية",text));msg("تم النسخ");}
   @JavascriptInterface public boolean saved(int n){return local(n).exists();}
@@ -136,10 +168,141 @@ public class Main extends Activity {
   if(!wantCorrection)return;
   new Handler(Looper.getMainLooper()).postDelayed(()->{if(wantCorrection)listenCorrection();},400);
  }
+ // ---- محرك التسميع Golden-Quran/tasmee-engine 0.4.7 (org.goldenquran.tasmee) ----
+ // API كما في README والمصدر: TrackedSession.of(context,sura,from,to,text).snapshot()
+ // ثم TasmeeChecker(context,sura,ayahs,listener,lane).prepare()/start()/stop()/release()
+ // والمستمع onProgress(List<TrackedAyah>,int)/onComplete/onError/onListening/onLevel.
+ // كل ذلك بالانعكاس: لا اعتماد ترجمة على المكتبة، وغيابها يعني الاحتياطي فقط.
+ boolean tasmeePresent(){
+  try{
+   Class.forName("org.goldenquran.tasmee.TasmeeChecker");
+   Class.forName("org.goldenquran.tasmee.TrackedSession");
+   Class.forName("kotlin.jvm.functions.Function2");
+   String[] files=getAssets().list("tasmee");
+   if(files==null)return false;
+   boolean model=false,spans=false;
+   for(String f:files){if("model.tsm".equals(f))model=true;if("word_spans.json".equals(f))spans=true;}
+   return model&&spans;
+  }catch(Throwable e){return false;}
+ }
+ Object call(Object target,String method)throws Exception{
+  return target.getClass().getMethod(method).invoke(target);
+ }
+ String callString(Object target,String... methods){
+  for(String m:methods)try{Object v=call(target,m);return v==null?"":String.valueOf(v);}
+  catch(Exception ignored){}
+  return "";
+ }
+ boolean callBool(Object target,String... methods){
+  for(String m:methods)try{return Boolean.TRUE.equals(call(target,m));}
+  catch(Exception ignored){}
+  return false;
+ }
+ // نص كلمات الواجهة للمحرك: دالة Kotlin ‏(ayah,word)->String هي Function2 في JVM.
+ Object tasmeeTextFunction(final int from,final JSONArray words)throws Exception{
+  Class<?> fn=Class.forName("kotlin.jvm.functions.Function2");
+  return Proxy.newProxyInstance(getClassLoader(),new Class<?>[]{fn},(proxy,method,args)->{
+   if("invoke".equals(method.getName())&&args!=null&&args.length==2&&words!=null){
+    try{
+     JSONArray ayah=words.optJSONArray(((Number)args[0]).intValue()-from);
+     if(ayah!=null)return ayah.optString(((Number)args[1]).intValue(),"");
+    }catch(Exception ignored){}
+    return "";
+   }
+   if("toString".equals(method.getName()))return "tasmeeText";
+   if("hashCode".equals(method.getName()))return System.identityHashCode(proxy);
+   if("equals".equals(method.getName()))return proxy==(args==null?null:args[0]);
+   return null;
+  });
+ }
+ List<?> tasmeeSnapshot(int sura,int from,int to,JSONArray words)throws Exception{
+  Class<?> sessionClass=Class.forName("org.goldenquran.tasmee.TrackedSession");
+  Object companion=sessionClass.getField("Companion").get(null);
+  Class<?> fn=Class.forName("kotlin.jvm.functions.Function2");
+  Method of=companion.getClass().getMethod("of",Context.class,int.class,int.class,int.class,fn);
+  Object session=of.invoke(companion,this,sura,from,to,tasmeeTextFunction(from,words));
+  return (List<?>)call(session,"snapshot");
+ }
+ String tasmeeJson(List<?> ayahs)throws Exception{
+  JSONArray out=new JSONArray();
+  for(Object a:ayahs){
+   JSONObject ayah=new JSONObject();
+   ayah.put("ayah",((Number)call(a,"getAyahNumber")).intValue());
+   ayah.put("complete",callBool(a,"isComplete","getIsComplete"));
+   JSONArray words=new JSONArray();
+   for(Object w:(List<?>)call(a,"getWords")){
+    JSONObject word=new JSONObject();
+    word.put("text",callString(w,"getText"));
+    word.put("spoken",callString(w,"getSpokenText"));
+    word.put("status",callString(w,"getStatus"));
+    word.put("reason",callString(w,"getReason"));
+    word.put("excluded",callBool(w,"getExcluded","isExcluded"));
+    words.put(word);
+   }
+   ayah.put("words",words);out.put(ayah);
+  }
+  return new JSONObject().put("ayahs",out).toString();
+ }
+ void tasmeeSend(List<?> ayahs,int current,boolean complete){
+  try{js("correctionTasmeeProgress("+JSONObject.quote(tasmeeJson(ayahs))+","+current+","+complete+")");}
+  catch(Exception ignored){}
+ }
+ void tasmeeFail(String message){
+  wantTasmee=false;releaseTasmeeChecker();
+  js("correctionTasmeeError("+JSONObject.quote(message)+",true)");
+ }
+ void beginTasmee(){
+  releaseTasmeeChecker();
+  try{
+   JSONArray words=pendingWords==null?null:new JSONArray(pendingWords);
+   List<?> ayahs=tasmeeSnapshot(pendingSura,pendingFrom,pendingTo,words);
+   if(ayahs==null||ayahs.isEmpty()){tasmeeFail("تعذّر تجهيز مقطع التسميع.");return;}
+   Class<?> checkerClass=Class.forName("org.goldenquran.tasmee.TasmeeChecker");
+   Class<?> listenerClass=Class.forName("org.goldenquran.tasmee.TasmeeChecker$Listener");
+   Class<?> laneClass=Class.forName("org.goldenquran.tasmee.TasmeePhonemeLane");
+   Object listener=Proxy.newProxyInstance(getClassLoader(),new Class<?>[]{listenerClass},
+    (proxy,method,args)->{
+     String name=method.getName();
+     if("onProgress".equals(name)&&args!=null&&args.length==2)
+      tasmeeSend((List<?>)args[0],((Number)args[1]).intValue(),false);
+     else if("onComplete".equals(name)&&args!=null&&args.length==1){
+      tasmeeSend((List<?>)args[0],-1,true);wantTasmee=false;releaseTasmeeChecker();}
+     else if("onError".equals(name)&&args!=null&&args.length==1)
+      tasmeeFail(String.valueOf(args[0]));
+     else if("onListening".equals(name))js("correctionTasmeeReady()");
+     else if("toString".equals(name))return "tasmeeListener";
+     else if("hashCode".equals(name))return System.identityHashCode(proxy);
+     else if("equals".equals(name))return proxy==(args==null?null:args[0]);
+     return null; // onLevel وغيره: لا حاجة له في الواجهة
+    });
+   Object lane=laneClass.getConstructor(Context.class).newInstance(this);
+   tasmeeChecker=checkerClass
+    .getConstructor(Context.class,int.class,List.class,listenerClass,laneClass)
+    .newInstance(this,pendingSura,ayahs,listener,lane);
+   call(tasmeeChecker,"prepare"); // تحميل النموذج مسبقًا
+   call(tasmeeChecker,"start");   // المحرك يفتح الميكروفون بنفسه (16kHz)
+  }catch(Throwable e){
+   Throwable cause=e instanceof InvocationTargetException&&((InvocationTargetException)e).getCause()!=null
+    ?((InvocationTargetException)e).getCause():e;
+   tasmeeFail("تعذّر تشغيل محرك التسميع ("+cause.getClass().getSimpleName()+").");
+  }
+ }
+ void stopTasmeeChecker(){
+  wantTasmee=false;
+  // stop وحده: آخر مقطع صوتي يصل كنهائي ويُحسب، ثم يُحرَّر عند البدء التالي/الإغلاق.
+  if(tasmeeChecker!=null)try{call(tasmeeChecker,"stop");}catch(Exception ignored){}
+ }
+ void releaseTasmeeChecker(){
+  if(tasmeeChecker==null)return;
+  Object checker=tasmeeChecker;tasmeeChecker=null;
+  try{call(checker,"release");}catch(Exception ignored){}
+ }
  public void onRequestPermissionsResult(int code,String[] perms,int[] results){
   super.onRequestPermissionsResult(code,perms,results);
   if(code!=7)return;
-  if(results.length>0&&results[0]==0)beginCorrection();
+  if(results.length>0&&results[0]==0){if(wantTasmee)beginTasmee();else beginCorrection();}
+  else if(wantTasmee){wantTasmee=false;
+   js("correctionTasmeeError("+JSONObject.quote("لم يُمنح إذن الميكروفون، فلا يمكن التسميع الصوتي. يمكنك استخدام التجربة اليدوية.")+",false)");}
   else correctionError("لم يُمنح إذن الميكروفون، فلا يمكن التصحيح الصوتي. يمكنك استخدام التجربة اليدوية.");
  }
  protected void onActivityResult(int code,int result,Intent data){
@@ -150,5 +313,5 @@ public class Main extends Activity {
   }catch(Exception e){msg("اختر ملفًا محليًا متاحًا");}
  }
  public void onBackPressed(){web.evaluateJavascript("back()",s->{if("false".equals(s))finish();});}
- protected void onDestroy(){stop();wantCorrection=false;if(recognizer!=null){recognizer.destroy();recognizer=null;}web.destroy();super.onDestroy();}
+ protected void onDestroy(){stop();wantCorrection=false;wantTasmee=false;releaseTasmeeChecker();if(recognizer!=null){recognizer.destroy();recognizer=null;}web.destroy();super.onDestroy();}
 }

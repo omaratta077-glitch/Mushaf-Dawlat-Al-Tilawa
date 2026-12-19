@@ -149,3 +149,62 @@ nav .navrow button.on{background:#f3e9d2;color:#7c4a12}
 .toolist .tic{width:46px;height:46px;border-radius:50%;margin:0;flex:none}
 .toolist small{margin-top:1px}
 main{padding:112px 12px 168px}
+
+/* v3 — هوية ذهبية فاخرة بتصميمنا: ذهبي معدني وبني غامق على كريمي، زخرفة هندسية خفيفة، من غير تغيير التخطيط أو الميزات */
+body{--bg:#f1e7cf;--card:#fffaf0;--ink:#38240f;--sub:#7d6440;--line:#e3cf9f;--tint:#f4e8c8;--gold:#b98a2e;--gold2:#8a5f16;--gold3:#e7c877;--brown:#6e4318;--brown2:#4c2c0d;--paper:#fbf4df;--focus:#f3dd9e;--metal:linear-gradient(160deg,#ecd28f,#c69a3f 45%,#9a6d1f 72%,#dcb863);--deep:linear-gradient(150deg,#5a3712,#3a220c 55%,#281708);--shadow:0 6px 24px rgba(101,66,18,.16),0 2px 6px rgba(101,66,18,.09);background:radial-gradient(1100px 480px at 50% -8%,rgba(212,175,55,.30),transparent 62%),repeating-linear-gradient(45deg,rgba(185,138,46,.05) 0 1px,transparent 1px 26px),repeating-linear-gradient(-45deg,rgba(185,138,46,.05) 0 1px,transparent 1px 26px),linear-gradient(180deg,#f8f0db,#efe1c2)}
+::selection{background:#e7c877;color:#38240f}
+:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+section,.line,.tiles button,.bookcard,.hadith,.bigsearch{background:linear-gradient(180deg,#fffdf6,#fdf5df);border:1px solid var(--line)}
+h2,h3{color:var(--brown2)}
+summary{color:var(--gold2)}
+.verse{color:#33220f}
+.hero{background:radial-gradient(420px 200px at 85% -20%,rgba(231,200,119,.38),transparent 65%),var(--deep);color:#f7ead0;border:1px solid #c9a44e;box-shadow:inset 0 0 0 1px rgba(236,210,143,.35),inset 0 0 0 7px rgba(0,0,0,.16),0 14px 34px rgba(58,34,12,.35)}
+.hero h2{color:#fdf3d8}
+.hero small{color:var(--gold3);letter-spacing:.02em}
+.hero:after{color:rgba(231,200,119,.17)}
+.hero button{background:var(--metal);color:#38240f;border:1px solid #8a5f16;box-shadow:0 6px 16px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.55)}
+.primary,#bead{background:var(--metal);color:#38240f;border:1px solid #a67c1f;box-shadow:0 8px 20px rgba(138,95,22,.35),inset 0 1px 0 rgba(255,255,255,.55)}
+#bead{border:9px double #b98a2e}
+.circle,.searchcap,.subcap,.cap,.captool{background:rgba(255,250,240,.96);border:1px solid #e0c98d;box-shadow:0 4px 16px rgba(101,66,18,.16),inset 0 0 0 1px #fff;color:var(--brown2)}
+.searchcap svg,.bigsearch svg{color:var(--gold2)}
+.subcap b,.cap b{color:var(--gold2)}
+nav{background:linear-gradient(180deg,#fffaf0,#f6ead0);border:1px solid #e0c98d;box-shadow:0 14px 38px rgba(76,44,13,.26),inset 0 1px 0 #fff}
+nav .navrow button.on{background:linear-gradient(180deg,#f4e2ae,#ecd28f);color:var(--brown2);box-shadow:inset 0 0 0 1px #d9bc72}
+nav .navrow button.browse,nav .navrow button.browse.on{background:var(--deep);color:#f7ead0;box-shadow:inset 0 0 0 1px rgba(236,210,143,.45),0 6px 16px rgba(58,34,12,.35)}
+.player b{color:var(--brown2)}
+.pbtn{color:var(--brown)}
+.pbtn.on{background:#f0dcab;color:var(--brown2);box-shadow:inset 0 0 0 1.5px var(--gold)}
+.play,.pagearrow{background:var(--metal);color:#38240f;border:1px solid #a67c1f;box-shadow:0 8px 20px rgba(138,95,22,.42),inset 0 1px 0 rgba(255,255,255,.55)}
+.chips button{background:rgba(255,250,240,.95);border:1px solid #e0c98d;color:var(--brown)}
+.chips button.on{background:var(--metal);color:#38240f;border-color:#a67c1f}
+.line .badge{background:radial-gradient(circle at 50% 28%,#f9e8b8,#dfba63 58%,#b98a2e);color:#38240f;border:1px solid #9a6d1f;box-shadow:inset 0 1px 0 rgba(255,255,255,.7),0 3px 8px rgba(138,95,22,.35)}
+.bookcover{background:linear-gradient(160deg,#8a5a1d,#38240f)!important;color:#f3dd9e;border:1px solid #c9a44e;box-shadow:inset 4px 0 0 rgba(0,0,0,.22),inset 0 0 0 1px rgba(236,210,143,.35),var(--shadow)}
+.hadith h3{color:var(--gold2)}
+.hadith .src{background:linear-gradient(180deg,#f4e2ae,#ecd28f);color:var(--brown2);box-shadow:inset 0 0 0 1px #d9bc72}
+body.reading{background:radial-gradient(900px 420px at 50% -6%,rgba(212,175,55,.24),transparent 60%),repeating-linear-gradient(45deg,rgba(185,138,46,.04) 0 1px,transparent 1px 26px),repeating-linear-gradient(-45deg,rgba(185,138,46,.04) 0 1px,transparent 1px 26px),linear-gradient(180deg,#f8f0db,#f0e3c6)}
+#ink{background:var(--paper);outline:5px double rgba(185,138,46,.55);outline-offset:-11px;box-shadow:0 18px 44px rgba(76,44,13,.26)}
+#ink .zone.hit{background:rgba(212,175,55,.34);box-shadow:inset 0 0 0 1px var(--gold2)}
+.seal{color:var(--gold2)}
+.surah{color:var(--brown2);border-block:3px double var(--gold);background:linear-gradient(90deg,#e8cf8f,#fbf0cd 30%,#e3c274 55%,#fbf0cd 80%,#e8cf8f)}
+.surah:before,.surah:after{color:var(--gold2)}
+.cap .prog i{background:var(--metal)}
+.sheet{background:linear-gradient(180deg,#fffaf0,#fdf3da);border-top:2px solid var(--gold)}
+.sheet:before{background:var(--metal)}
+#toast{background:var(--deep);color:#f7ead0;border:1px solid #c9a44e}
+progress{accent-color:var(--gold2)}
+/* ليلي: بني شبه أسود بلمعة ذهبية، نفس التخطيط */
+body.dark{--bg:#14100a;--card:#211910;--ink:#f3e5c3;--sub:#c8a86a;--line:#4a3719;--tint:#2c2113;--paper:#1a140d;--focus:#5f411a;--shadow:0 6px 24px rgba(0,0,0,.55);background:radial-gradient(1000px 460px at 50% -8%,rgba(212,175,55,.16),transparent 62%),#14100a}
+body.dark.reading{background:radial-gradient(900px 420px at 50% -6%,rgba(212,175,55,.13),transparent 60%),#14100a}
+body.dark h2,body.dark h3,body.dark .player b{color:#f3dd9e}
+body.dark .verse{color:var(--ink)}
+body.dark section,body.dark .line,body.dark .tiles button,body.dark .bookcard,body.dark .hadith,body.dark .bigsearch{background:linear-gradient(180deg,#261c11,#1e160d);border-color:var(--line)}
+body.dark .circle,body.dark .searchcap,body.dark .subcap,body.dark .cap,body.dark .captool{background:rgba(36,27,16,.96);border-color:#4a3719;box-shadow:0 4px 16px rgba(0,0,0,.5);color:#e7c877}
+body.dark .subcap b,body.dark .cap b{color:#e7c877}
+body.dark nav{background:linear-gradient(180deg,#241b10,#1a130b);border-color:#4a3719}
+body.dark nav .navrow button.on{background:#3a2a12;color:#f3dd9e;box-shadow:inset 0 0 0 1px #8a5f16}
+body.dark .chips button{background:#241b10;border-color:#4a3719;color:#e7c877}
+body.dark .chips button.on{background:var(--metal);color:#38240f;border-color:#a67c1f}
+body.dark .sheet{background:linear-gradient(180deg,#261c11,#1c140c)}
+body.dark .hadith .src{background:#3a2a12;color:#f3dd9e;box-shadow:inset 0 0 0 1px #8a5f16}
+body.dark .surah{color:#f3dd9e;background:linear-gradient(90deg,#3a2a12,#2c2113 30%,#453213 55%,#2c2113 80%,#3a2a12)}
+body.dark #ink{outline-color:rgba(212,175,55,.45);box-shadow:0 18px 44px rgba(0,0,0,.6)}

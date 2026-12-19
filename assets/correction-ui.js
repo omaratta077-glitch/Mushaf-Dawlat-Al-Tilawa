@@ -1,6 +1,8 @@
 // واجهة تصحيح التلاوة — مدمجة في المصحف (موافقة عمر 2026-12-19)، محليًا دون رفع
 // تعتمد على CorrectionCore وعلى نص الآيات من بيانات التطبيق Q نفسها.
-// الميكروفون: جسر أندرويد SpeechRecognizer عبر Device إن توفر، وإلا Web Speech API.
+// الميكروفون: محرك التسميع Golden-Quran/tasmee-engine عبر Device إن توفرت مكتبته
+// ونموذجه في التطبيق (يعمل دون اتصال ويحسب الحركات)، وإلا SpeechRecognizer
+// عبر Device، وإلا Web Speech API. التجربة اليدوية تبقى على CorrectionCore.
 (function () {
   'use strict';
   var PASSAGES = {
@@ -13,6 +15,10 @@
   // حتى يقولها القارئ صحيحة أو يضغط «تكملة» فيتجاوزها محسوبة عليه.
   var tasmee = true, accepted = '', pendingFinal = '', blocked = -1;
   var passed = {}, attempts = 0;
+  // محرك التسميع: جلسته هي الحكم (يتابع القارئ عبر الآيات والتكرار)، فلا بوابة
+  // توقف فوقه؛ البوابة لوضع التعرف النصي الاحتياطي واليدوي فقط.
+  var engineMode = false, engineHeard = false;
+  var curSura = 1, curFrom = 1, curTo = 7;
 
   function el(id) { return document.getElementById(id); }
   function buildExpected(sura, from, to) {
@@ -73,7 +79,9 @@
       var rc = ruleColorAt(i);
       // في التسميع: ما لم يُقرأ بعد يبقى مخفيًا، والصحيح يظهر تدريجيًا،
       // وموضع الخطأ علامة حمراء بلا كشف الكلمة في الصفحة نفسها
-      var hidden = tasmee && st !== 'correct' && st !== 'passed' && st !== 'skipped';
+      // كلمة حكم عليها المحرك (خطأ/حركات) تظهر لتُصحَّح؛ ما لم يُقرأ يبقى مخفيًا
+      var hidden = tasmee && st !== 'correct' && st !== 'passed' && st !== 'skipped' &&
+        !(engineMode && (st === 'wrong' || st === 'harakat'));
       var shown = hidden
         ? (blocked === i ? '؟' : '•'.repeat(Math.min(6, Math.max(3, item.word.length - 2))))
         : item.word;
@@ -188,12 +196,24 @@
     el('corrToggle').textContent = tasmee ? 'إظهار النص' : 'إخفاء النص (تسميع)';
     if (!tasmee) { blocked = -1; hideGate(); }
     renderRules();
+    if (engineMode) { // جلسة المحرك مستمرة؛ لا إعادة حساب نصية تمحو أحكامه
+      if (lastRes) render(lastRes);
+      el('corrStatus').textContent = tasmee
+        ? 'وضع التسميع: النص مخفي، اقرأ من حفظك.'
+        : 'النص ظاهر: وضع القراءة والمراجعة.';
+      return;
+    }
     evaluate('', true);
     el('corrStatus').textContent = tasmee
       ? 'وضع التسميع: النص مخفي، اقرأ من حفظك.'
       : 'النص ظاهر: وضع القراءة والمراجعة.';
   };
+  function stopEngine() {
+    if (window.Device && Device.stopTasmee) { try { Device.stopTasmee(); } catch (e) {} }
+    engineMode = false; engineHeard = false;
+  }
   function resetAll() {
+    if (engineMode) { stopEngine(); setLive(false); } // جلسة جديدة تحتاج بدءًا جديدًا
     accepted = ''; pendingFinal = ''; blocked = -1; passed = {}; attempts = 0;
     heardAny = false;
     el('corrHeard').textContent = '— لم يصل نص بعد —'; el('corrResult').textContent = '';
@@ -218,12 +238,17 @@
     var sura = parseInt(el('corrSura').value, 10) || 1;
     var from = parseInt(el('corrFrom').value, 10) || 1;
     var to = parseInt(el('corrTo').value, 10) || from;
+    curSura = sura; curFrom = from; curTo = to;
     expected = buildExpected(sura, from, to);
+    if (expected.length) { // حدود فعلية بعد قصّ buildExpected لنهاية السورة/١٠ آيات
+      curFrom = expected[0].verse; curTo = expected[expected.length - 1].verse;
+    }
     rules = window.TajweedCore ? TajweedCore.analyze(expected) : [];
     resetAll();
     renderRules();
   };
   window.correctionManual = function () {
+    if (engineMode) { stopEngine(); setLive(false); }
     evaluate(el('corrManual').value, true);
     el('corrManual').value = '';
   };
@@ -232,6 +257,89 @@
     listening = on;
     var b = el('corrMic'); if (b) b.classList.toggle('live', on);
   }
+  var REASONS = { VOWEL: 'حركة قصيرة خاطئة', MADD: 'مدّ ناقص أو مقصّر',
+    GHUNNAH: 'غنة ناقصة', QALQALAH: 'قلقلة ناقصة عند الوقف' };
+  // نتائج محرك التسميع من جسر أندرويد: {ayahs:[{ayah,complete,words:[{text,
+  // spoken,status:PENDING|CURRENT|CORRECT|HARAKAT|WRONG,reason,excluded}]}]}
+  function displayEngine(payload, complete) {
+    var flat = [];
+    (payload.ayahs || []).forEach(function (a) {
+      (a.words || []).forEach(function (w) { flat.push({ ayah: a.ayah, w: w }); });
+    });
+    if (flat.length !== expected.length) { // اختلاف تقسيم الكلمات: لا تخمين
+      stopEngine();
+      el('corrStatus').textContent = 'اختلف تقسيم كلمات هذا المقطع عن جدول المحرك، ' +
+        'فانتقلنا للتعرف الاحتياطي. اضغط الميكروفون للمتابعة.';
+      setLive(false);
+      return;
+    }
+    var states = [], correct = 0, wrong = 0, harakat = 0, position = flat.length;
+    var heard = [], notes = [];
+    flat.forEach(function (item, i) {
+      var st = String(item.w.status || 'PENDING').toLowerCase();
+      if (item.w.excluded) st = 'skipped';
+      if (st === 'current') { st = 'pending'; if (position === flat.length) position = i; }
+      if (st === 'pending' && position === flat.length) position = i;
+      states.push(st);
+      if (item.w.excluded) return;
+      if (st === 'correct') { correct++; heard.push(expected[i].word); }
+      if (st === 'wrong' || st === 'harakat') {
+        if (st === 'wrong') wrong++; else harakat++;
+        heard.push(item.w.spoken || '؟');
+        notes.push('الآية ' + item.ayah + ': «' + expected[i].word + '»' +
+          (item.w.spoken ? ' سُمعت «' + item.w.spoken + '»' : '') +
+          (st === 'harakat' ? ' (' + (REASONS[item.w.reason] || 'حركات') + ')' : ''));
+      }
+    });
+    if (correct + wrong + harakat) { engineHeard = true; heardAny = true; }
+    var res = { states: states, position: position, correct: correct, wrong: wrong,
+      missing: 0, harakat: harakat, finished: !!complete };
+    lastRes = res;
+    blocked = -1; hideGate();
+    render(res);
+    el('corrHeard').textContent = heard.length ? heard.join(' ')
+      : '— محرك التسميع يستمع دون اتصال —';
+    if (el('corrNext')) el('corrNext').textContent = '';
+    if (el('corrTajweed')) el('corrTajweed').innerHTML = notes.length
+      ? '<b>مواضع تحتاج تصحيحًا (' + notes.length + '):</b><br>' +
+        notes.map(function (n) { return '• ' + n; }).join('<br>') +
+        '<br><small>أعد قراءة الموضع صحيحًا أو أكمل؛ المحرك يتابعك ولا يعدّ التكرار خطأ.</small>'
+      : (engineHeard ? '<b>لا أخطاء ظاهرة حتى الآن.</b>' : '');
+    var done = correct + wrong + harakat;
+    var acc = done ? Math.round(100 * correct / done) : 100;
+    el('corrResult').textContent = done
+      ? 'النتيجة: صح ' + correct + ' · خطأ ' + wrong + ' · حركات ' + harakat +
+        ' · الدقة ' + acc + '٪'
+      : '';
+    el('corrStatus').textContent = complete
+      ? 'أتممت المقطع. الدقة ' + acc + '٪'
+      : (listening ? 'محرك التسميع يستمع… اقرأ من حفظك.'
+        : 'توقف الاستماع. النتيجة أعلاه، واضغط الميكروفون للمتابعة.');
+    if (complete) { setLive(false); engineMode = false; }
+  }
+  window.correctionTasmeeProgress = function (json, currentAyah, complete) {
+    if (!el('corrPage') || !engineMode) return;
+    try { displayEngine(JSON.parse(json), !!complete); } catch (e) {}
+  };
+  window.correctionTasmeeReady = function () {
+    if (el('corrStatus') && engineMode)
+      el('corrStatus').textContent = 'ابدأ القراءة الآن (محرك التسميع، دون اتصال)';
+  };
+  window.correctionTasmeeError = function (message, canFallback) {
+    var wasEngine = engineMode, hadHeard = engineHeard;
+    stopEngine();
+    if (!el('corrStatus')) return;
+    if (wasEngine && canFallback && !hadHeard && listening &&
+        window.Device && Device.startCorrection) {
+      el('corrStatus').textContent = message + ' انتقلنا للتعرف الاحتياطي، ابدأ القراءة.';
+      Device.startCorrection();
+      return;
+    }
+    setLive(false);
+    el('corrStatus').textContent = heardAny
+      ? 'توقف الاستماع. النتيجة أعلاه، واضغط الميكروفون للمتابعة.'
+      : message;
+  };
   // يستدعيها جسر أندرويد (Main.java) بنتائج SpeechRecognizer
   window.correctionNativeResult = function (text, isFinal) {
     if (!el('corrPage')) return;
@@ -253,19 +361,65 @@
     if (el('corrStatus')) el('corrStatus').textContent = 'توقف الاستماع. اضغط الميكروفون للمتابعة.';
   };
   window.correctionStop = function () {
+    if (engineMode) stopEngine();
     if (window.Device && Device.stopCorrection) { try { Device.stopCorrection(); } catch (e) {} }
     if (rec && listening) { try { rec.stop(); } catch (e) {} }
     listening = false;
   };
+  function groupedWords() {
+    var groups = [], lastVerse = -1;
+    expected.forEach(function (item) {
+      if (item.verse !== lastVerse) { groups.push([]); lastVerse = item.verse; }
+      groups[groups.length - 1].push(item.word);
+    });
+    return groups;
+  }
+  // يبدأ محرك التسميع إن توفر وطابق تقسيم كلماته نص الواجهة آيةً آية؛ وإلا false
+  function tryStartEngine() {
+    if (!window.Device || !Device.startTasmee || !Device.tasmeeAvailable) return false;
+    try { if (!Device.tasmeeAvailable()) return false; } catch (e) { return false; }
+    var groups = groupedWords();
+    if (Device.tasmeeWordCounts) {
+      var counts = null;
+      try { counts = JSON.parse(Device.tasmeeWordCounts(curSura, curFrom, curTo) || 'null'); }
+      catch (e) { counts = null; }
+      if (!counts || counts.length !== groups.length) return false;
+      for (var i = 0; i < groups.length; i++)
+        if (counts[i] !== groups[i].length) return false;
+    }
+    engineMode = true; engineHeard = false;
+    var ok = false;
+    try { ok = Device.startTasmee(curSura, curFrom, curTo, JSON.stringify(groups)); }
+    catch (e) { ok = false; }
+    if (!ok) { engineMode = false; return false; }
+    return true;
+  }
   window.correctionOpen = function () {
     view(7, window.correctionView());
     window.correctionSelect('fatiha');
   };
   window.correctionMic = function () {
-    if (window.Device && Device.startCorrection) {
-      if (listening) { Device.stopCorrection(); setLive(false);
-        el('corrStatus').textContent = 'توقف الاستماع. اضغط الميكروفون للمتابعة.'; return; }
+    if (window.Device && (Device.startCorrection || Device.startTasmee)) {
+      if (listening) {
+        // إيقاف المحرك يبقي engineMode لقبول حكمه النهائي على آخر مقطع صوتي
+        if (engineMode && Device.stopTasmee) { try { Device.stopTasmee(); } catch (e) {} }
+        else if (Device.stopCorrection) Device.stopCorrection();
+        setLive(false);
+        el('corrStatus').textContent = 'توقف الاستماع. اضغط الميكروفون للمتابعة.'; return;
+      }
+      if (lastRes && lastRes.finished) resetAll(); // مقطع مكتمل: بدء جديد من أوله
       setLive(true);
+      if (tryStartEngine()) {
+        el('corrStatus').textContent =
+          'جارٍ تجهيز محرك التسميع (نموذج محلي دون اتصال)… انتظر «ابدأ القراءة»';
+        return;
+      }
+      if (!Device.startCorrection) {
+        setLive(false);
+        el('corrStatus').textContent =
+          'التعرف الصوتي غير متاح في هذه البيئة. جرّب التجربة اليدوية.';
+        return;
+      }
       el('corrStatus').textContent = 'جارٍ تجهيز الميكروفون… انتظر «ابدأ القراءة»';
       Device.startCorrection();
       return;
@@ -307,6 +461,9 @@
     return '<div class="corrwrap"><h2>تصحيح التلاوة والتجويد</h2>' +
       '<p><small>تصحيح كلمات + أحكام تجويد: مواضع الأحكام ملوّنة تحت الكلمات، ' +
       'وتنبيهات مما يظهر في نص التعرف. ما لا يظهر في النص إرشاد لا حكم مؤكد.</small></p>' +
+      '<p><small>التسميع الصوتي بمحرك محلي دون اتصال إن توفر في التطبيق، ' +
+      'وإلا بتعرف الجهاز. Tasmee model by Golden Quran ' +
+      '(github.com/Golden-Quran/tasmee-engine), CC BY-SA 4.0.</small></p>' +
       '<div class="row"><button id="selFatiha" class="on" onclick="correctionSelect(\'fatiha\')">سورة الفاتحة</button>' +
       '<button id="selBaqara" onclick="correctionSelect(\'baqara\')">بداية البقرة (١–٥)</button></div>' +
       '<div class="row corr-controls"><select id="corrSura" aria-label="السورة">' + suraOpts + '</select>' +
@@ -342,6 +499,7 @@
       '.cw{display:inline;padding:0 2px;border-radius:6px;background:transparent}' +
       '.cw.correct{color:#15803d;background:rgba(21,128,61,.08)}' +
       '.cw.wrong,.cw.missing{color:#b91c1c;background:rgba(185,28,28,.08);text-decoration:underline wavy}' +
+      '.cw.harakat{color:#b45309;background:rgba(217,119,6,.14);text-decoration:underline dotted}' +
       '.cw.current{outline:2px solid #d4af37;background:rgba(212,175,55,.16)}' +
       '.cw.skipped{color:#6b7280;background:transparent}' +
       '.cw.passed{color:#b45309;background:rgba(180,83,9,.12)}' +
