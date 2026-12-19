@@ -9,7 +9,8 @@ const paths={
  dua:'M11 21V13L7 7Q5 6 6 9L8 13L4 5Q2 4 2 7L4 16L9 21M13 21V13L17 7Q19 6 18 9L16 13L20 5Q22 4 22 7L20 16L15 21',
  clock:'M21 12A9 9 0 1 1 3 12A9 9 0 1 1 21 12M12 6V12L16 14',
  list:'M4 6H16M4 12H16M4 18H16M20 6H21M20 12H21M20 18H21',
- note:'M4 4H14M4 4V20H20V12M9 15L10 11L19 2L22 5L13 14Z'};
+ note:'M4 4H14M4 4V20H20V12M9 15L10 11L19 2L22 5L13 14Z',
+ mic:'M12 15a3 3 0 0 1-3-3V6a3 3 0 1 1 6 0v6a3 3 0 0 1-3 3ZM5 11a7 7 0 0 0 14 0M12 18v3'};
 const icon=k=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+paths[k]+'"/></svg>';
 const A=[null],starts=[0],notes=get('notes',{}),seen=get('seen',{}),bar=document.querySelector('header');
 for(let s of Q){starts.push(A.length);for(let v of s.verses)A.push({...v,n:s.id,key:s.id+':'+v.id})}
@@ -21,6 +22,7 @@ function go(i){[resume,tools,dhikr,audio,books][i]()}
 function closeSheet(){document.body.querySelector('#shade')?.remove()}
 function back(){if($('shade'))closeSheet();else if(document.body.classList.contains('full'))full();else if(mode!==6)resume();else return false;return true}
 function view(m,h){
+ if(window.correctionStop)correctionStop();
  closeSheet();document.body.classList.remove('full');document.body.classList.toggle('reading',m===6);
  legacyView(m,h);nav(({2:3,3:1,4:2,7:1,8:4,9:1})[m]||0);
  bar.innerHTML=`<button onclick="resume()" aria-label="القراءة">${icon('book')}</button><b>مصحف دولة التلاوة</b><button onclick="night()" aria-label="الوضع الليلي">${icon('moon')}</button>`}
@@ -75,7 +77,7 @@ function options(){sheet('خيارات القراءة',`<div class="row"><button
 function changeSize(d){L.zoom=zoom=d?Math.max(0,Math.min(24,zoom+d)):0;fit()}
 const chips='<div class="chips"><button onclick="home()">السور</button><button onclick="parts()">الأجزاء</button><button onclick="bookmarks()">العلامات</button><button onclick="jumpPage()">صفحة</button></div>';
 function parts(){view(0,chips+J.slice(1,31).map((id,i)=>`<button class="line" onclick="read(${A[id].n},${A[id].id})"><b class="grow">الجزء ${ar(i+1)}</b>${Q[A[id].n-1].name} · ص ${ar(locate(P,id))}</button>`).join(''))}
-function tools(){let total=Object.keys(seen).length;view(7,`<h2>الأدوات</h2><section><b>صفحات فتحتها　${ar(total)} من ٦٠٤</b><progress style="width:100%;accent-color:var(--gold)" max="604" value="${total}"></progress></section><div class="tiles">${[['clock','الصلاة والقبلة','prayer()'],['dua','السبحة والأذكار','dhikr()'],['list','فهرس الأجزاء','parts()'],['mark','العلامات','bookmarks()'],['note','الملاحظات','myNotes()'],['book','خطة الختمة','plan()'],['moon','المظهر الليلي','night()'],['search','البحث','home()']].map(([k,t,fn])=>`<button onclick="${fn}">${icon(k)}${t}</button>`).join('')}</div>`)}
+function tools(){let total=Object.keys(seen).length;view(7,`<h2>الأدوات</h2><section><b>صفحات فتحتها　${ar(total)} من ٦٠٤</b><progress style="width:100%;accent-color:var(--gold)" max="604" value="${total}"></progress></section><div class="tiles">${[['clock','الصلاة والقبلة','prayer()'],['dua','السبحة والأذكار','dhikr()'],['list','فهرس الأجزاء','parts()'],['mark','العلامات','bookmarks()'],['note','الملاحظات','myNotes()'],['book','خطة الختمة','plan()'],['moon','المظهر الليلي','night()'],['search','البحث','home()'],['mic','تصحيح التلاوة','correctionOpen()']].map(([k,t,fn])=>`<button onclick="${fn}">${icon(k)}${t}</button>`).join('')}</div>`)}
 function myNotes(){view(9,'<h2>ملاحظاتي</h2>');for(let key in notes){let [n,a]=key.split(':').map(Number),b=document.createElement('button');b.className='line';b.textContent=Q[n-1].name+' · '+ar(a)+' — '+notes[key];b.onclick=()=>{read(n,a);verse(starts[n]+a-1)};root.append(b)}if(!Object.keys(notes).length)root.insertAdjacentHTML('beforeend','<p>اضغط مطولًا على آية لإضافة ملاحظة.</p>')}
 function plan(){let days=+L.days||30;view(9,`<h2>خطة الختمة</h2><select onchange="L.days=this.value;plan()">${[7,10,15,20,30,60].map(d=>`<option value="${d}" ${d===days?'selected':''}>${ar(d)} يومًا</option>`).join('')}</select>`+Array.from({length:days},(_,i)=>`<button class="line" onclick="page(${1+Math.floor(i*604/days)})">اليوم ${ar(i+1)}　·　ص ${ar(1+Math.floor(i*604/days))} إلى ${ar(Math.floor((i+1)*604/days))}</button>`).join(''))}
 function books(){view(8,'<h2>المكتبة المقروءة</h2><p>التفسير والترجمة متاحان دون إنترنت</p>'+['التفسير الميسّر','ترجمة المعاني الإنجليزية'].map((t,i)=>`<button class="line" onclick="volume(${i},${+L['vol'+i]||1})">${icon('shelf')}${t}</button>`).join(''))}
