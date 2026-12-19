@@ -218,3 +218,40 @@ body.reading{background:#fff}
 body.dark.reading{background:#14100a}
 .full .paper{padding:0}
 @media (orientation:landscape) and (max-height:540px){.paper{padding:96px 0 168px}}
+
+/* v5 — أزرار وأيقونات أصغر بنسب أنيقة: لمس مريح (٤٤ للعلوية) بلا تغطية أسطر الصفحة */
+header{gap:6px;padding:10px 12px 2px}
+.toprow{gap:7px}
+.circle{width:44px;height:44px;min-height:44px}
+.circle svg{width:20px;height:20px}
+.circle .dot{top:7px;inset-inline-end:8px;width:8px;height:8px}
+.searchcap{height:44px;padding:0 14px;font-size:14px;gap:6px}
+.searchcap svg{width:19px;height:19px}
+.subcap{padding:3px 12px;font-size:11.5px;gap:5px}
+.paper{padding:88px 0 168px}
+main{padding:96px 12px 146px}
+.floatcaps{bottom:126px;left:10px;right:10px;gap:6px}
+.cap{padding:6px 12px;font-size:12.5px;min-height:36px;gap:6px}
+.cap .prog{width:48px;height:5px}
+.captool{width:40px;height:40px;min-height:40px}
+.captool svg{width:19px;height:19px}
+.pagearrow{padding:7px 12px;min-height:36px;font-size:13px;gap:5px}
+nav{bottom:8px;left:8px;right:8px;border-radius:22px;padding:6px 12px 5px;gap:2px}
+.player{padding:1px 2px 3px;gap:4px}
+.plabel b{font-size:13px}
+.plabel small{font-size:11px}
+.chev{font-size:13px}
+.pbtn{width:32px;height:32px;min-height:32px}
+.pbtn svg{width:18px;height:18px}
+.play{width:40px;height:40px;min-height:40px}
+.play svg{width:19px;height:19px}
+nav .navrow button{padding:6px 1px;font-size:11px}
+nav .navrow svg{width:20px;height:20px}
+nav .navrow button.browse{font-size:13.5px;padding:8px 6px;gap:5px}
+nav .navrow button.browse svg{width:18px;height:18px}
+#toast{bottom:140px}
+@media (orientation:landscape) and (max-height:540px){
+ main{padding-top:90px;padding-bottom:128px}
+ .paper{padding:84px 0 146px}
+ .floatcaps{bottom:108px}
+}
