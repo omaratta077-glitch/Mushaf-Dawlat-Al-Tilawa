@@ -45,7 +45,7 @@ if [ "$TASMEE_ENGINE" = 1 ]; then
   fetch(){ # fetch <مسار Maven> <ملف محلي> — تخزين مؤقت في out/deps
     [ -s "out/deps/$2" ] && return 0
     echo "fetch $1"
-    curl -fL --retry 3 -o "out/deps/$2.part" "$MAVEN_CENTRAL/$1"
+    curl -fL --retry 8 --retry-delay 20 --retry-all-errors -o "out/deps/$2.part" "$MAVEN_CENTRAL/$1"
     mv "out/deps/$2.part" "out/deps/$2"
   }
   fetch "org/goldenquran/tasmee-engine/$TASMEE_VERSION/tasmee-engine-$TASMEE_VERSION.aar" "tasmee-engine-$TASMEE_VERSION.aar"
