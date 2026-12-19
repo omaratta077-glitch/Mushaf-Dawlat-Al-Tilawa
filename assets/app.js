@@ -35,7 +35,7 @@ function listRead(n,a=1){
  ${n===1||n===9?'':'<div class="verse center">'+Q[0].verses[0].text+'</div>'}
  ${s.verses.map(v=>`<section id="v${v.id}" data-a="${v.id}"><div class="row"><small>آية ${ar(v.id)}</small><button id="b${v.id}" onclick="mark(${v.id})">${marks[n+':'+v.id]?'★ محفوظة':'☆ حفظ'}</button></div><div class="verse">${v.text}</div><details><summary>التفسير الميسّر</summary>${v.tafsir} ${v.notes||''}<br><small>QuranEnc.com · V1.0.1</small></details><details><summary>الترجمة الإنجليزية</summary><p class="english" dir="ltr">${v.translation}</p></details></section>`).join('')}
  <div class="row" style="margin-bottom:55vh">${n>1?`<button onclick="read(${n-1})">السورة السابقة</button>`:''}${n<114?`<button class="primary" onclick="read(${n+1})">السورة التالية</button>`:''}</div>`);
- jump(a);document.fonts.ready.then(()=>{if(mode===5&&current===n)jump(a)});
+ jump(a);document.fonts&&document.fonts.ready.then(()=>{if(mode===5&&current===n)jump(a)});
  observer=new IntersectionObserver(entries=>{if(mode!==5||current!==n)return;for(let e of entries)if(e.isIntersecting){let v=+e.target.dataset.a;set('last',[n,v]);$('jump').value=v}},{rootMargin:'-135px 0px -'+Math.max(0,innerHeight-205)+'px 0px'});
  root.querySelectorAll('section').forEach(el=>observer.observe(el))}
 function jump(a){$('jump').value=a;scrollTo(0,$('v'+a).offsetTop-130);set('last',[current,a])}
