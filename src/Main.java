@@ -201,7 +201,7 @@ public class Main extends Activity {
  // نص كلمات الواجهة للمحرك: دالة Kotlin ‏(ayah,word)->String هي Function2 في JVM.
  Object tasmeeTextFunction(final int from,final JSONArray words)throws Exception{
   Class<?> fn=Class.forName("kotlin.jvm.functions.Function2");
-  return Proxy.newProxyInstance(getClassLoader(),new Class<?>[]{fn},(proxy,method,args)->{
+  return java.lang.reflect.Proxy.newProxyInstance(getClassLoader(),new Class<?>[]{fn},(proxy,method,args)->{
    if("invoke".equals(method.getName())&&args!=null&&args.length==2&&words!=null){
     try{
      JSONArray ayah=words.optJSONArray(((Number)args[0]).intValue()-from);
@@ -260,7 +260,7 @@ public class Main extends Activity {
    Class<?> checkerClass=Class.forName("org.goldenquran.tasmee.TasmeeChecker");
    Class<?> listenerClass=Class.forName("org.goldenquran.tasmee.TasmeeChecker$Listener");
    Class<?> laneClass=Class.forName("org.goldenquran.tasmee.TasmeePhonemeLane");
-   Object listener=Proxy.newProxyInstance(getClassLoader(),new Class<?>[]{listenerClass},
+   Object listener=java.lang.reflect.Proxy.newProxyInstance(getClassLoader(),new Class<?>[]{listenerClass},
     (proxy,method,args)->{
      String name=method.getName();
      if("onProgress".equals(name)&&args!=null&&args.length==2)
