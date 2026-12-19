@@ -206,14 +206,14 @@
     var suraOpts = (typeof Q !== 'undefined' ? Q : []).map(function (s, i) {
       return '<option value="' + (i + 1) + '">' + (i + 1) + ' - ' + s.name + '</option>';
     }).join('');
-    return '<h2>تصحيح التلاوة والتجويد</h2>' +
+    return '<div class="corrwrap"><h2>تصحيح التلاوة والتجويد</h2>' +
       '<p><small>تصحيح كلمات + أحكام تجويد: مواضع الأحكام ملوّنة تحت الكلمات، ' +
       'وتنبيهات مما يظهر في نص التعرف. ما لا يظهر في النص إرشاد لا حكم مؤكد.</small></p>' +
       '<div class="row"><button id="selFatiha" class="on" onclick="correctionSelect(\'fatiha\')">سورة الفاتحة</button>' +
       '<button id="selBaqara" onclick="correctionSelect(\'baqara\')">بداية البقرة (١–٥)</button></div>' +
-      '<div class="row"><select id="corrSura" aria-label="السورة">' + suraOpts + '</select>' +
-      '<label>من آية <input id="corrFrom" type="number" min="1" value="1" style="width:64px"></label>' +
-      '<label>إلى <input id="corrTo" type="number" min="1" value="7" style="width:64px"></label>' +
+      '<div class="row corr-controls"><select id="corrSura" aria-label="السورة">' + suraOpts + '</select>' +
+      '<label>من آية <input id="corrFrom" type="number" min="1" value="1" style="width:72px"></label>' +
+      '<label>إلى <input id="corrTo" type="number" min="1" value="7" style="width:72px"></label>' +
       '<button onclick="correctionApply()">تطبيق</button></div>' +
       '<p><small>أي سورة وآيات، بحد أقصى ١٠ آيات في المرة.</small></p>' +
       '<section id="corrPage" class="verse center"></section>' +
@@ -226,11 +226,17 @@
       '<textarea id="corrManual" rows="3" placeholder="اكتب أو الصق ما قرأته هنا"></textarea>' +
       '<div class="row"><button onclick="correctionManual()">تصحيح النص</button>' +
       '<button onclick="correctionReset()">إعادة</button></div></details>' +
-      '<section id="corrRules"></section>' +
-      '<style>.cw{padding:0 3px;border-radius:8px}.cw.correct{color:#15803d;background:#dcfce7}' +
-      '.cw.wrong,.cw.missing{color:#b91c1c;background:#fee2e2;text-decoration:underline wavy}' +
-      '.cw.current{outline:2px solid #d4af37;background:#fef3c7}' +
-      '.cw.skipped{color:#6b7280;background:#f3f4f6}' +
+      '<section id="corrRules"></section></div>' +
+      '<style>.corrwrap{margin-top:38px;padding-bottom:130px}' +
+      '.corr-controls{flex-wrap:wrap;gap:8px}.corr-controls select{flex:1 1 100%;min-width:0}' +
+      '.corr-controls label{display:flex;align-items:center;gap:6px;flex:none}' +
+      '#corrPage{font-size:26px;line-height:2.15;text-align:justify;text-align-last:center;padding:18px 16px}' +
+      '.cw{display:inline;padding:0 2px;border-radius:6px;background:transparent}' +
+      '.cw.correct{color:#15803d;background:rgba(21,128,61,.08)}' +
+      '.cw.wrong,.cw.missing{color:#b91c1c;background:rgba(185,28,28,.08);text-decoration:underline wavy}' +
+      '.cw.current{outline:2px solid #d4af37;background:rgba(212,175,55,.16)}' +
+      '.cw.skipped{color:#6b7280;background:transparent}' +
+      '.verse-num{font-size:20px;color:#8a5a1d}' +
       '#corrMic{width:84px;height:84px;border-radius:50%;font-size:34px}' +
       '#corrMic.live{background:#b91c1c;color:#fff}' +
       '.rchip{display:inline-block;background:#f6ecd2;border-radius:999px;padding:2px 10px;margin:2px}' +

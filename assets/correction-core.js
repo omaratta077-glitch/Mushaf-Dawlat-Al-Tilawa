@@ -31,6 +31,28 @@
   function variantMatch(a, b) {
     return VARIANTS.some(g => g.includes(a) && g.includes(b));
   }
+  // الحروف المقطعة: تُقرأ أسماء حروف (الم = ألف لام ميم) ويكتبها التعرف كذلك
+  const MUQATTA = new Set(['الم','المص','الر','المر','كهيعص','طه','طسم','طس','يس','ص','حم','حمعسق','عسق','ق','ن']);
+  const LETTER_NAMES = {
+    'ا': ['الف'], 'ل': ['لام'], 'م': ['ميم'], 'ص': ['صاد'], 'ر': ['را','راء'],
+    'ك': ['كاف'], 'ه': ['ها'], 'ي': ['يا'], 'ع': ['عين'], 'ط': ['طا','طاء'],
+    'س': ['سين'], 'ح': ['حا','حاء'], 'ق': ['قاف'], 'ن': ['نون']
+  };
+  // كم كلمة منطوقة تستهلكها الحروف المقطعة المتوقعة؟ 0 إن لم تطابق
+  function matchMuqatta(spoken, s, expectedNorm) {
+    if (!MUQATTA.has(expectedNorm)) return 0;
+    if (spoken[s] === expectedNorm) return 1;
+    let i = s;
+    for (const ch of expectedNorm) {
+      const names = LETTER_NAMES[ch] || [];
+      if (i < spoken.length && names.includes(spoken[i])) { i++; continue; }
+      // أسماء ملتصقة في كلمة واحدة: الفلامميم
+      const joined = expectedNorm.split('').map(c => (LETTER_NAMES[c] || [''])[0]).join('');
+      if (spoken[s] === joined) return 1;
+      return 0;
+    }
+    return i - s;
+  }
   function wordsMatch(spoken, expected) {
     if (!spoken || !expected) return false;
     if (spoken === expected) return true;
@@ -62,6 +84,17 @@
     }
     while (s < spoken.length && e < expected.length) {
       const cur = normalizeWord(expected[e].word);
+      // أثناء النطق قد تصل أسماء الحروف تباعًا: ألف لام… فلا تُحسب خطأ قبل اكتمالها
+      if (MUQATTA.has(cur) && s < spoken.length) {
+        let i = s, ok = true;
+        for (const ch of cur) {
+          if (i >= spoken.length) break;
+          if ((LETTER_NAMES[ch] || []).includes(spoken[i])) i++; else { ok = false; break; }
+        }
+        if (ok && i >= spoken.length && i > s && i - s < cur.length) break;
+      }
+      const mq = matchMuqatta(spoken, s, cur);
+      if (mq) { states[e] = 'correct'; e++; s += mq; continue; }
       if (wordsMatch(spoken[s], cur)) { states[e] = 'correct'; e++; s++; continue; }
       // تخطي كلمة أو أكثر (حتى نهاية آية): ابحث للأمام
       let found = -1;
