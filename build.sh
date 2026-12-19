@@ -50,19 +50,19 @@ if [ "$TASMEE_ENGINE" = 1 ]; then
   }
   fetch "org/goldenquran/tasmee-engine/$TASMEE_VERSION/tasmee-engine-$TASMEE_VERSION.aar" "tasmee-engine-$TASMEE_VERSION.aar"
   fetch "org/jetbrains/kotlin/kotlin-stdlib/$KOTLIN_VERSION/kotlin-stdlib-$KOTLIN_VERSION.jar" "kotlin-stdlib-$KOTLIN_VERSION.jar"
-  fetch "org/jetbrains/kotlinx/kotlinx-coroutines-android/$COROUTINES_VERSION/kotlinx-coroutines-android-$COROUTINES_VERSION.aar" "coroutines-android-$COROUTINES_VERSION.aar"
+  fetch "org/jetbrains/kotlinx/kotlinx-coroutines-android/$COROUTINES_VERSION/kotlinx-coroutines-android-$COROUTINES_VERSION.jar" "coroutines-android-$COROUTINES_VERSION.jar"
   fetch "org/jetbrains/kotlinx/kotlinx-coroutines-core-jvm/$COROUTINES_VERSION/kotlinx-coroutines-core-jvm-$COROUTINES_VERSION.jar" "coroutines-core-jvm-$COROUTINES_VERSION.jar"
   fetch "org/jetbrains/annotations/$ANNOTATIONS_VERSION/annotations-$ANNOTATIONS_VERSION.jar" "annotations-$ANNOTATIONS_VERSION.jar"
   rm -rf out/tasmee-aar out/coroutines-android out/apk-lib out/apk-extra out/assets-merged
   mkdir -p out/tasmee-aar out/coroutines-android out/apk-lib/lib out/apk-extra out/assets-merged
   unzip -q -o "out/deps/tasmee-engine-$TASMEE_VERSION.aar" -d out/tasmee-aar
-  unzip -q -o "out/deps/coroutines-android-$COROUTINES_VERSION.aar" -d out/coroutines-android
+  unzip -q -o "out/deps/coroutines-android-$COROUTINES_VERSION.jar" -d out/coroutines-android
   for f in out/tasmee-aar/classes.jar out/tasmee-aar/assets/tasmee/model.tsm \
-           out/tasmee-aar/assets/tasmee/word_spans.json out/coroutines-android/classes.jar; do
+           out/tasmee-aar/assets/tasmee/word_spans.json out/coroutines-android/kotlinx/coroutines/android/AndroidDispatcherFactory.class; do
     [ -f "$f" ] || { echo "tasmee: missing $f in fetched AAR" >&2; exit 1; }
   done
   ls out/tasmee-aar/jni/*/libtasmee.so >/dev/null
-  DEX_INPUTS+=(out/tasmee-aar/classes.jar out/coroutines-android/classes.jar
+  DEX_INPUTS+=(out/tasmee-aar/classes.jar "out/deps/coroutines-android-$COROUTINES_VERSION.jar"
                "out/deps/coroutines-core-jvm-$COROUTINES_VERSION.jar"
                "out/deps/kotlin-stdlib-$KOTLIN_VERSION.jar"
                "out/deps/annotations-$ANNOTATIONS_VERSION.jar")
