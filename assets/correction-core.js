@@ -22,9 +22,19 @@
       dp[i][j] = Math.min(dp[i-1][j] + 1, dp[i][j-1] + 1, dp[i-1][j-1] + (a[i-1] === b[j-1] ? 0 : 1));
     return dp[m][n];
   }
+  // بدائل رسم/قراءة شائعة في التعرف الصوتي لا تُعد خطأ تلاوة
+  const VARIANTS = [
+    ['ملك', 'مالك'], ['الصراط', 'السراط'], ['صراط', 'سراط'],
+    ['الضالين', 'الظالين'], ['الرحمن', 'الرحمان'],
+    ['الذين', 'اللذين'], ['اهدنا', 'اهدينا']
+  ];
+  function variantMatch(a, b) {
+    return VARIANTS.some(g => g.includes(a) && g.includes(b));
+  }
   function wordsMatch(spoken, expected) {
     if (!spoken || !expected) return false;
     if (spoken === expected) return true;
+    if (variantMatch(spoken, expected)) return true;
     // تسامح نطق بسيط: اختلاف حرف واحد في كلمة طويلة، أو بادئة شبه كاملة
     if (expected.length >= 4 && editDistance(spoken, expected) <= 1) return true;
     if (expected.length >= 5 && (expected.startsWith(spoken) || spoken.startsWith(expected)) &&
@@ -37,6 +47,19 @@
     const spoken = tokenize(spokenText);
     const states = expected.map(() => 'pending');
     let e = 0, s = 0, extra = 0;
+    // البسملة في البداية اختيارية في المطابقة: إن بدأ التعرف من بعدها
+    // (بدأ الاستماع متأخرًا) لا تُحسب كلماتها ناقصة
+    const BASMALA = ['بسم', 'الله', 'الرحمن', 'الرحيم'];
+    if (spoken.length && expected.length > 4 &&
+        BASMALA.every((w, i) => normalizeWord(expected[i].word) === w) &&
+        !wordsMatch(spoken[0], 'بسم')) {
+      for (let k = 1; k <= 4; k++) {
+        if (wordsMatch(spoken[0], normalizeWord(expected[k].word))) {
+          for (let j = 0; j < k; j++) states[j] = 'skipped';
+          e = k; break;
+        }
+      }
+    }
     while (s < spoken.length && e < expected.length) {
       const cur = normalizeWord(expected[e].word);
       if (wordsMatch(spoken[s], cur)) { states[e] = 'correct'; e++; s++; continue; }
@@ -53,7 +76,7 @@
       if (s + 1 < spoken.length && wordsMatch(spoken[s + 1], cur)) { extra++; s++; continue; }
       states[e] = 'wrong'; e++; s++;
     }
-    const done = states.filter(x => x !== 'pending');
+    const done = states.filter(x => x !== 'pending' && x !== 'skipped');
     const correct = states.filter(x => x === 'correct').length;
     const wrong = states.filter(x => x === 'wrong').length;
     const missing = states.filter(x => x === 'missing').length;

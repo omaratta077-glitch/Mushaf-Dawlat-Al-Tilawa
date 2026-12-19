@@ -93,7 +93,7 @@ public class Main extends Activity {
   if(recognizer==null){
    recognizer=SpeechRecognizer.createSpeechRecognizer(this);
    recognizer.setRecognitionListener(new RecognitionListener(){
-    public void onReadyForSpeech(Bundle p){}
+    public void onReadyForSpeech(Bundle p){js("correctionNativeReady()");}
     public void onBeginningOfSpeech(){}
     public void onRmsChanged(float v){}
     public void onBufferReceived(byte[] b){}

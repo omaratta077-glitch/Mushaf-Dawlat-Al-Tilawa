@@ -7,7 +7,7 @@
     fatiha: { title: 'الفاتحة', sura: 1, from: 1, to: 7 },
     baqara: { title: 'بداية البقرة (١–٥)', sura: 2, from: 1, to: 5 }
   };
-  var expected = [], rec = null, listening = false, finalText = '';
+  var expected = [], rec = null, listening = false, finalText = '', heardAny = false;
 
   function el(id) { return document.getElementById(id); }
   function buildExpected(key) {
@@ -46,7 +46,7 @@
     return res;
   }
   function resetAll() {
-    finalText = '';
+    finalText = ''; heardAny = false;
     el('corrHeard').textContent = ''; el('corrResult').textContent = '';
     el('corrStatus').textContent = 'اضغط الميكروفون وابدأ القراءة';
     render(null);
@@ -66,12 +66,20 @@
   // يستدعيها جسر أندرويد (Main.java) بنتائج SpeechRecognizer
   window.correctionNativeResult = function (text, isFinal) {
     if (!el('corrPage')) return;
+    if (text && text.trim()) heardAny = true;
     if (isFinal) { finalText = (finalText + ' ' + text).trim(); applySpoken(finalText); }
     else applySpoken((finalText + ' ' + text).trim());
   };
+  window.correctionNativeReady = function () {
+    if (el('corrStatus')) el('corrStatus').textContent = 'ابدأ القراءة الآن';
+  };
   window.correctionNativeError = function (message) {
     setLive(false);
-    if (el('corrStatus')) el('corrStatus').textContent = message;
+    if (!el('corrStatus')) return;
+    // خطأ بعد وصول نتائج (مهلة/إنهاء) لا يلغي نتيجة ناجحة ولا يظهر كتعذّر
+    el('corrStatus').textContent = heardAny
+      ? 'توقف الاستماع. النتيجة أعلاه، واضغط الميكروفون للمتابعة.'
+      : message;
   };
   window.correctionNativeEnd = function () {
     setLive(false);
@@ -91,7 +99,7 @@
       if (listening) { Device.stopCorrection(); setLive(false);
         el('corrStatus').textContent = 'توقف الاستماع. اضغط الميكروفون للمتابعة.'; return; }
       setLive(true);
-      el('corrStatus').textContent = 'أستمع الآن… اقرأ بهدوء';
+      el('corrStatus').textContent = 'جارٍ تجهيز الميكروفون… انتظر «ابدأ القراءة»';
       Device.startCorrection();
       return;
     }
@@ -109,11 +117,16 @@
         if (e.results[i].isFinal) finalText += ' ' + e.results[i][0].transcript;
         else interim += e.results[i][0].transcript;
       }
+      if ((finalText + interim).trim()) heardAny = true;
       applySpoken((finalText + ' ' + interim).trim());
     };
+    rec.onstart = function () {
+      el('corrStatus').textContent = 'ابدأ القراءة الآن';
+    };
     rec.onerror = function (e) {
-      el('corrStatus').textContent =
-        'تعذّر التعرف الصوتي (' + e.error + '). تأكد من إذن الميكروفون والاتصال، أو استخدم التجربة اليدوية.';
+      el('corrStatus').textContent = heardAny
+        ? 'توقف الاستماع. النتيجة أعلاه، واضغط الميكروفون للمتابعة.'
+        : 'تعذّر التعرف الصوتي (' + e.error + '). تأكد من إذن الميكروفون والاتصال، أو استخدم التجربة اليدوية.';
     };
     rec.onend = function () {
       listening = false; el('corrMic').classList.remove('live');
@@ -121,7 +134,7 @@
     };
     try {
       rec.start(); listening = true; el('corrMic').classList.add('live');
-      el('corrStatus').textContent = 'أستمع الآن… اقرأ بهدوء';
+      el('corrStatus').textContent = 'جارٍ تجهيز الميكروفون… انتظر «ابدأ القراءة»';
     } catch (err) { el('corrStatus').textContent = 'تعذّر بدء الميكروفون.'; }
   };
   window.correctionView = function () {
@@ -140,6 +153,7 @@
       '<style>.cw{padding:0 3px;border-radius:8px}.cw.correct{color:#15803d;background:#dcfce7}' +
       '.cw.wrong,.cw.missing{color:#b91c1c;background:#fee2e2;text-decoration:underline wavy}' +
       '.cw.current{outline:2px solid #d4af37;background:#fef3c7}' +
+      '.cw.skipped{color:#6b7280;background:#f3f4f6}' +
       '#corrMic{width:84px;height:84px;border-radius:50%;font-size:34px}' +
       '#corrMic.live{background:#b91c1c;color:#fff}</style>';
   };
