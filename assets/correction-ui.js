@@ -8,18 +8,47 @@
     baqara: { title: 'بداية البقرة (١–٥)', sura: 2, from: 1, to: 5 }
   };
   var expected = [], rec = null, listening = false, finalText = '', heardAny = false;
+  var rules = [], lastRes = null;
 
   function el(id) { return document.getElementById(id); }
-  function buildExpected(key) {
-    var p = PASSAGES[key], out = [];
-    for (var a = p.from; a <= p.to; a++) {
-      var text = (typeof Q !== 'undefined' && Q[p.sura - 1])
-        ? Q[p.sura - 1].verses[a - 1].text : '';
-      text.split(/\s+/).filter(Boolean).forEach(function (w) {
+  function buildExpected(sura, from, to) {
+    var out = [];
+    if (typeof Q === 'undefined' || !Q[sura - 1]) return out;
+    var total = Q[sura - 1].verses.length;
+    from = Math.max(1, Math.min(from, total));
+    to = Math.max(from, Math.min(to, total, from + 9)); // حد أقصى ١٠ آيات للتصحيح
+    for (var a = from; a <= to; a++) {
+      Q[sura - 1].verses[a - 1].text.split(/\s+/).filter(Boolean).forEach(function (w) {
         out.push({ word: w, verse: a });
       });
     }
     return out;
+  }
+  function ruleColorAt(i) {
+    for (var k = 0; k < rules.length; k++)
+      if (rules[k].wordIndex === i && rules[k].type !== 'hamzat_wasl') return rules[k].color;
+    return '';
+  }
+  function renderRules() {
+    var box = el('corrRules'); if (!box) return;
+    var counts = {};
+    rules.forEach(function (r) { counts[r.name] = (counts[r.name] || 0) + 1; });
+    var chips = Object.keys(counts).map(function (n) {
+      return '<span class="rchip">' + n + ' ×' + counts[n] + '</span>';
+    }).join(' ');
+    var lastVerse = 0, items = '';
+    rules.forEach(function (r) {
+      if (r.verse !== lastVerse) { lastVerse = r.verse; items += '<h4>الآية ' + r.verse + '</h4>'; }
+      items += '<div class="ritem"><span class="rdot" style="background:' + r.color + '"></span>' +
+        '<b>' + r.name + '</b> عند «' + r.word + '»' +
+        (r.detail ? ' <small>(' + r.detail + ')</small>' : '') +
+        '<br><small>' + r.how + '</small></div>';
+    });
+    box.innerHTML = '<h3>أحكام التجويد في المقطع (' + rules.length + ')</h3>' +
+      '<p>' + chips + '</p>' + items +
+      '<p><small>تنبيه صادق: التعرف الصوتي نصي، فيُفحص فعليًا ما يظهر في النص ' +
+      '(مخارج الحروف المتقاربة، سقوط حرف مد، ترك إدغام/إقلاب ظاهر في الرسم، الوقف في غير موضعه). ' +
+      'بقية الأحكام إرشاد وتنبيه قبل القراءة، ولا تغني عن التلقي على شيخ متقن.</small></p>';
   }
   function render(res) {
     var html = '', last = 0;
@@ -30,14 +59,36 @@
       }
       var st = res ? res.states[i] : 'pending';
       var cur = res && i === res.position && !res.finished ? ' current' : '';
-      html += '<span class="cw ' + st + cur + '">' + item.word + '</span> ';
+      var rc = ruleColorAt(i);
+      html += '<span class="cw ' + st + cur + '"' +
+        (rc ? ' style="border-bottom:3px solid ' + rc + '"' : '') + '>' + item.word + '</span> ';
     });
     if (last) html += ' <span class="verse-num">۝' + last + '</span>';
     el('corrPage').innerHTML = html;
   }
   function applySpoken(text) {
     var res = CorrectionCore.align(expected, text);
+    lastRes = res;
     render(res);
+    // تنبيه الحكم القادم أثناء القراءة
+    var upcoming = rules.filter(function (r) {
+      return r.wordIndex >= res.position && r.wordIndex <= res.position + 2 &&
+        r.type !== 'hamzat_wasl';
+    }).slice(0, 3);
+    el('corrNext').textContent = text && upcoming.length && !res.finished
+      ? 'انتبه للحكم القادم: ' + upcoming.map(function (r) {
+          return r.name + ' عند «' + r.word + '»'; }).join(' · ')
+      : '';
+    // نتيجة التجويد منفصلة عن نتيجة الكلمات
+    if (text && window.TajweedCore) {
+      var tj = TajweedCore.checkSpoken(expected, text,
+        { ended: !listening, position: res.position });
+      el('corrTajweed').innerHTML = tj.alerts.length
+        ? '<b>نتيجة التجويد: ' + tj.alerts.length + ' تنبيه محتمل</b><br>' +
+          tj.alerts.map(function (a) { return '• ' + a.text; }).join('<br>')
+        : '<b>نتيجة التجويد:</b> لا تنبيهات ظاهرة في النص المتعرف. ' +
+          'الغنة والمدود والقلقلة لا تُقاس من النص وحده، فراجع قائمة الأحكام.';
+    } else if (el('corrTajweed')) el('corrTajweed').innerHTML = '';
     el('corrHeard').textContent = text ? 'سمعت: ' + text : '';
     el('corrResult').textContent = text
       ? 'النتيجة: صح ' + res.correct + ' · خطأ ' + res.wrong +
@@ -48,14 +99,28 @@
   function resetAll() {
     finalText = ''; heardAny = false;
     el('corrHeard').textContent = ''; el('corrResult').textContent = '';
+    if (el('corrNext')) el('corrNext').textContent = '';
+    if (el('corrTajweed')) el('corrTajweed').innerHTML = '';
     el('corrStatus').textContent = 'اضغط الميكروفون وابدأ القراءة';
     render(null);
   }
   window.correctionSelect = function (key) {
-    expected = buildExpected(key);
+    var p = PASSAGES[key];
+    if (el('corrSura')) {
+      el('corrSura').value = p.sura; el('corrFrom').value = p.from; el('corrTo').value = p.to;
+    }
     el('selFatiha').classList.toggle('on', key === 'fatiha');
     el('selBaqara').classList.toggle('on', key === 'baqara');
+    window.correctionApply();
+  };
+  window.correctionApply = function () {
+    var sura = parseInt(el('corrSura').value, 10) || 1;
+    var from = parseInt(el('corrFrom').value, 10) || 1;
+    var to = parseInt(el('corrTo').value, 10) || from;
+    expected = buildExpected(sura, from, to);
+    rules = window.TajweedCore ? TajweedCore.analyze(expected) : [];
     resetAll();
+    renderRules();
   };
   window.correctionManual = function () { applySpoken(el('corrManual').value); };
   window.correctionReset = resetAll;
@@ -138,23 +203,39 @@
     } catch (err) { el('corrStatus').textContent = 'تعذّر بدء الميكروفون.'; }
   };
   window.correctionView = function () {
-    return '<h2>تصحيح التلاوة</h2>' +
-      '<p><small>نموذج أولي لتصحيح الكلمات فقط، وليس أحكام التجويد.</small></p>' +
+    var suraOpts = (typeof Q !== 'undefined' ? Q : []).map(function (s, i) {
+      return '<option value="' + (i + 1) + '">' + (i + 1) + ' - ' + s.name + '</option>';
+    }).join('');
+    return '<h2>تصحيح التلاوة والتجويد</h2>' +
+      '<p><small>تصحيح كلمات + أحكام تجويد: مواضع الأحكام ملوّنة تحت الكلمات، ' +
+      'وتنبيهات مما يظهر في نص التعرف. ما لا يظهر في النص إرشاد لا حكم مؤكد.</small></p>' +
       '<div class="row"><button id="selFatiha" class="on" onclick="correctionSelect(\'fatiha\')">سورة الفاتحة</button>' +
       '<button id="selBaqara" onclick="correctionSelect(\'baqara\')">بداية البقرة (١–٥)</button></div>' +
+      '<div class="row"><select id="corrSura" aria-label="السورة">' + suraOpts + '</select>' +
+      '<label>من آية <input id="corrFrom" type="number" min="1" value="1" style="width:64px"></label>' +
+      '<label>إلى <input id="corrTo" type="number" min="1" value="7" style="width:64px"></label>' +
+      '<button onclick="correctionApply()">تطبيق</button></div>' +
+      '<p><small>أي سورة وآيات، بحد أقصى ١٠ آيات في المرة.</small></p>' +
       '<section id="corrPage" class="verse center"></section>' +
+      '<p id="corrNext" class="center"></p>' +
       '<div class="center"><button id="corrMic" onclick="correctionMic()" aria-label="الميكروفون">🎙</button></div>' +
       '<p id="corrStatus" class="center">اضغط الميكروفون وابدأ القراءة</p>' +
       '<p id="corrHeard" class="center"></p><p id="corrResult" class="center"></p>' +
+      '<section id="corrTajweed"></section>' +
       '<details><summary>تجربة يدوية بدون ميكروفون</summary>' +
       '<textarea id="corrManual" rows="3" placeholder="اكتب أو الصق ما قرأته هنا"></textarea>' +
       '<div class="row"><button onclick="correctionManual()">تصحيح النص</button>' +
       '<button onclick="correctionReset()">إعادة</button></div></details>' +
+      '<section id="corrRules"></section>' +
       '<style>.cw{padding:0 3px;border-radius:8px}.cw.correct{color:#15803d;background:#dcfce7}' +
       '.cw.wrong,.cw.missing{color:#b91c1c;background:#fee2e2;text-decoration:underline wavy}' +
       '.cw.current{outline:2px solid #d4af37;background:#fef3c7}' +
       '.cw.skipped{color:#6b7280;background:#f3f4f6}' +
       '#corrMic{width:84px;height:84px;border-radius:50%;font-size:34px}' +
-      '#corrMic.live{background:#b91c1c;color:#fff}</style>';
+      '#corrMic.live{background:#b91c1c;color:#fff}' +
+      '.rchip{display:inline-block;background:#f6ecd2;border-radius:999px;padding:2px 10px;margin:2px}' +
+      '.ritem{padding:6px 0;border-bottom:1px solid #eee;text-align:right}' +
+      '.rdot{display:inline-block;width:12px;height:12px;border-radius:50%;margin-left:6px}' +
+      '#corrNext{color:#b45309;font-weight:bold}</style>';
   };
 })();
