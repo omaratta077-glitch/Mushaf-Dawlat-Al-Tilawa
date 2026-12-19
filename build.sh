@@ -2,22 +2,6 @@
 set -eu
 cd "$(dirname "$0")"
 if [ ! -f assets/madani/page604.png ] || [ ! -f assets/zones.js ]; then
-  # prepare_pages.py يحتاج Pillow وpoppler-utils؛ بيئة GitHub لا تضمنهما،
-  # فنثبّت الناقص تلقائيًا هنا (لا نملك تعديل ملف workflow).
-  if ! python3 -c 'import PIL' 2>/dev/null; then
-    python3 -m pip install --user --quiet Pillow 2>/dev/null \
-      || python3 -m pip install --user --break-system-packages --quiet Pillow \
-      || python3 -m pip install --break-system-packages --quiet Pillow
-  fi
-  python3 -c 'import PIL' || { echo "Pillow install failed" >&2; exit 1; }
-  if ! command -v pdftoppm >/dev/null 2>&1 || ! command -v pdfinfo >/dev/null 2>&1; then
-    if command -v apt-get >/dev/null 2>&1; then
-      SUDO=""; [ "$(id -u)" -ne 0 ] && command -v sudo >/dev/null 2>&1 && SUDO=sudo
-      $SUDO apt-get update -qq && $SUDO apt-get install -y -qq poppler-utils
-    fi
-  fi
-  command -v pdftoppm >/dev/null 2>&1 && command -v pdfinfo >/dev/null 2>&1 \
-    || { echo "poppler-utils (pdftoppm/pdfinfo) missing" >&2; exit 1; }
   python3 prepare_pages.py
 fi
 B=${BUILD_TOOLS:-$ANDROID_HOME/build-tools/35.0.0}
