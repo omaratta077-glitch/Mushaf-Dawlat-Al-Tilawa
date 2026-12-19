@@ -208,3 +208,13 @@ body.dark .sheet{background:linear-gradient(180deg,#261c11,#1c140c)}
 body.dark .hadith .src{background:#3a2a12;color:#f3dd9e;box-shadow:inset 0 0 0 1px #8a5f16}
 body.dark .surah{color:#f3dd9e;background:linear-gradient(90deg,#3a2a12,#2c2113 30%,#453213 55%,#2c2113 80%,#3a2a12)}
 body.dark #ink{outline-color:rgba(212,175,55,.45);box-shadow:0 18px 44px rgba(0,0,0,.6)}
+
+/* v4 — صفحة تملأ عرض الشاشة: بلا هوامش جانبية ولا إطار حول الصورة،
+   والأشرطة العائمة فوقها؛ التمرير يدوي من gestures فلا تداخل تقليب */
+.paper{padding:100px 0 196px;overscroll-behavior:contain}
+#ink{background:#fff;outline:none;box-shadow:none;border:0;border-radius:0}
+.facsimile{width:100%;height:100%;border-radius:0}
+body.reading{background:#fff}
+body.dark.reading{background:#14100a}
+.full .paper{padding:0}
+@media (orientation:landscape) and (max-height:540px){.paper{padding:96px 0 168px}}

@@ -21,7 +21,10 @@
      --width 1600 لدقة أعلى مقابل APK أكبر بكثير)، وتُحفظ بلوحة
      256 لونًا لتقليل الحجم دون مساس مرئي بالنص،
      مع إبقاء نسبة الصفحة الرسمية كما هي: تُصغَّر/تُكبَّر لتناسب الإطار
-     وتُوسَّط على خلفية بيضاء (letterbox) — بلا قصّ وبلا تشويه للنص.
+     وتُوسَّط على خلفية بيضاء (letterbox) — بلا تشويه للنص. وبعد
+     المعايرة تُقصّ الهوامش البيضاء حول محتوى كل صفحة (الإطار/اللوحة
+     المزخرفة) وتُعاد كتابتها بعرض كامل وارتفاع متناسب، وتُحوَّل
+     مناطق الآيات بنفس القصّ حتى تملأ الصفحة عرض الشاشة بلا هوامش.
   4. مناطق لمس الآيات: النسخة الرسمية متجهات رسم بلا معرّفات آيات،
      فتقسيم الآيات يأتي من قاعدة ayahinfo_800 (Quran for Android) كما
      قبل، لكن إحداثياتها لا تُستخدم خامًا: تُعايَر بتحويل أفيني
@@ -731,6 +734,97 @@ def transform_boxes(boxes, calib: dict | None):
     return out
 
 
+
+# ---------------------------------------------------------------- قصّ الهوامش
+
+def remove_green(img):
+    """يحوّل الأخضر الفاتح (إطار الصفحة ولوحتا الفاتحة/أول البقرة
+    وعلامات الآيات) إلى أبيض، بطلب عمر: بلا خلفية خضراء.
+
+    القناع: قناة الأخضر تتجاوز أكبر الأحمر/الأزرق بأكثر من 18، وهو
+    ما يميّز الأخضر الفاتح عن النص الأسود والزخرفة الذهبية (أحمرها
+    أعلى من أخضرها فتبقى) وعن الأبيض. النص والآيات لا تُمسّ."""
+    from PIL import Image, ImageChops
+    r, g, b = img.convert("RGB").split()
+    excess = ImageChops.subtract(g, ImageChops.lighter(r, b))
+    mask = excess.point(lambda v: 255 if v > 18 else 0)
+    return Image.composite(Image.new("RGB", img.size, "white"),
+                           img.convert("RGB"), mask)
+
+
+def content_bbox(img, pad_frac: float = 0.004):
+    """صندوق محتوى الصفحة (x0,y0,x1,y1) بالبكسل: كل ما ليس أبيض تقريبًا.
+
+    الصفحات الرسمية فيها هوامش بيضاء واسعة حول الإطار، وصفحتا الفاتحة
+    وأول البقرة لوحة خضراء أضيق بكثير من القماش، فتظهر الصفحة صغيرة
+    وسط الشاشة. القناع: فرق أي قناة عن الأبيض > 12 (الأخضر الفاتح
+    للوحة يلتقطه، والأبيض/الكريمي الفاتح جدًا لا). الإسقاط بعتبة
+    صغيرة يتجاهل بقعًا معزولة، وحشوة صغيرة تحفظ حافة الإطار."""
+    from PIL import ImageChops
+    diff = ImageChops.difference(img.convert("RGB"),
+                                 img.convert("RGB").point(lambda v: 255))
+    mask = diff.convert("L").point(lambda v: 255 if v > 12 else 0)
+    w, h = mask.size
+    cols = _col_frac(mask); rows = _row_frac(mask)
+    xs = [x for x, v in enumerate(cols) if v > 0.001]
+    ys = [y for y, v in enumerate(rows) if v > 0.001]
+    if not xs or not ys:
+        return (0, 0, w, h)
+    pad_x = max(2, round(pad_frac * w)); pad_y = max(2, round(pad_frac * h))
+    return (max(0, xs[0] - pad_x), max(0, ys[0] - pad_y),
+            min(w, xs[-1] + 1 + pad_x), min(h, ys[-1] + 1 + pad_y))
+
+
+def crop_pages(page_images: dict[int, Path], zones, scale: float,
+               target_w: int) -> dict:
+    """يقصّ هوامش كل صفحة ويعيد كتابتها بعرض target_w وارتفاع متناسب،
+    ويحوّل مناطق آياتها إلى فضاء الصورة المقصوصة (800x1294 منطقيًا:
+    القارئ يستخدم النسب المئوية، فتبقى المناطق فوق آياتها بالضبط).
+
+    يُستدعى بعد المعايرة على الصفحات الكاملة، فلا تتأثر دقة المعايرة.
+    قصّ لا يقلّ عن 32% من العرض و30% من الارتفاع (بعد إزالة الأخضر يبقى النص وحده، ولوحتا الفاتحة/أول البقرة أضيق) وإلا أُبقيت الصفحة
+    كما هي (حماية من كشف خاطئ يبتلع نصًا)."""
+    from PIL import Image
+    stats = {"cropped": 0, "kept": 0, "width_frac_median": None,
+             "height_frac_median": None, "sample": {}}
+    w_fracs, h_fracs = [], []
+    for p in sorted(page_images):
+        path = page_images[p]
+        with Image.open(path) as im:
+            img = remove_green(im.convert("RGB"))
+        x0, y0, x1, y1 = content_bbox(img)
+        cw, ch = x1 - x0, y1 - y0
+        if cw < 0.32 * img.width or ch < 0.30 * img.height:
+            img.quantize(colors=256).save(path)  # الأخضر يُزال على أي حال
+            stats["kept"] += 1
+            continue
+        cropped = img.crop((x0, y0, x1, y1))
+        new_h = max(1, round(target_w * ch / cw))
+        cropped = cropped.resize((target_w, new_h), Image.LANCZOS)
+        cropped.quantize(colors=256).save(path)
+        # مناطق الآيات: من فضاء القماش الكامل (منطقي) إلى المقصوص
+        for r in zones[p]:
+            i, x, y, w, h = r
+            nx = (x * scale - x0) / cw * LOGICAL_W
+            ny = (y * scale - y0) / ch * LOGICAL_H
+            nw = w * scale / cw * LOGICAL_W
+            nh = h * scale / ch * LOGICAL_H
+            nx = min(max(nx, 0), LOGICAL_W - 1)
+            ny = min(max(ny, 0), LOGICAL_H - 1)
+            r[1], r[2] = round(nx), round(ny)
+            r[3] = min(max(round(nw), 1), LOGICAL_W - r[1])
+            r[4] = min(max(round(nh), 1), LOGICAL_H - r[2])
+        stats["cropped"] += 1
+        w_fracs.append(cw / img.width); h_fracs.append(ch / img.height)
+        if p in (1, 2, 3, 50, 604):
+            stats["sample"][str(p)] = {"crop_px": [x0, y0, x1, y1],
+                                       "out_px": [target_w, new_h]}
+    if w_fracs:
+        stats["width_frac_median"] = round(statistics.median(w_fracs), 4)
+        stats["height_frac_median"] = round(statistics.median(h_fracs), 4)
+    return stats
+
+
 # ---------------------------------------------------------------- الرئيسي
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -815,6 +909,10 @@ def main(argv=None) -> int:
               f"تغطية حبر وسيطها {calib['coverage_median']:.0%} "
               f"وأدناها {calib['coverage_min']:.0%}.")
     zones = transform_boxes(boxes, calib)
+    crop_stats = crop_pages(page_images, zones, scale, args.width)
+    print(f"قصّ الهوامش: {crop_stats['cropped']} صفحة قُصّت و"
+          f"{crop_stats['kept']} أُبقيت؛ وسيط عرض المحتوى "
+          f"{crop_stats['width_frac_median']} من القماش.")
 
     pages_idx = json.loads((ASSETS / "pages.js").read_text(encoding="utf-8")
                            .split(",J=")[0].split("=", 1)[1])
@@ -838,11 +936,12 @@ def main(argv=None) -> int:
         "logical_space": [LOGICAL_W, LOGICAL_H],
         "zones_source": "ayahinfo_800 (Quran for Android) — تقسيم آيات فقط",
         "zones_calibration": calib or "identity (تجاوز صريح)",
+        "margin_crop": crop_stats,
         "render_sample": {k: render_info[k] for k in list(render_info)[:3]},
     }
     (args.output_dir / "manifest.json").write_text(
         json.dumps(manifest, ensure_ascii=False, indent=1), encoding="utf-8")
-    print(f"تم: {len(page_images)} صفحة {args.width}x{target_h} + مناطق "
+    print(f"تم: {len(page_images)} صفحة بعرض {args.width} (ارتفاع متناسب بعد القصّ) + مناطق "
           f"{len(seen)} آية. افحص بصريًا الصفحات 1 و2 و50 و604 قبل النشر.")
     return 0
 

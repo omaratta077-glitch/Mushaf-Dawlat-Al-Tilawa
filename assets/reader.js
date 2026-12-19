@@ -47,28 +47,42 @@ function read(n,a=1,show=true){let id=starts[n]+a-1;page(locate(P,id),show?id:0,
 function page(p,selected=0,id=0){
  if(p<1||p>604)return;pg=p;focus=selected;let v=A[id||P[p]],s=Q[v.n-1];current=v.n;
  set('last',[v.n,v.id]);seen[p]=1;set('seen',seen);
- let html=`<img class="facsimile" draggable="false" alt="صفحة ${ar(p)} من مصحف المدينة" src="madani/page${String(p).padStart(3,'0')}.png" onerror="listRead(current,get('last',[1,1])[1]);toast('تعذر فتح الصورة، تم عرض النص')">`;
+ let html=`<img class="facsimile" draggable="false" alt="صفحة ${ar(p)} من مصحف المدينة" src="madani/page${String(p).padStart(3,'0')}.png" onload="fit()" onerror="listRead(current,get('last',[1,1])[1]);toast('تعذر فتح الصورة، تم عرض النص')">`;
  if(typeof zones!=='undefined'&&zones[p])for(let [i,x,y,w,h] of zones[p]){let k=A[i].key;html+=`<span role="button" aria-label="${Q[A[i].n-1].name} الآية ${ar(A[i].id)}" data-id="${i}" class="zone ${i===selected?'hit':''} ${notes[k]?'noted':''} ${marks[k]?'flagged':''}" style="left:${100*x/800}%;top:${100*y/1294}%;width:${100*w/800}%;height:${100*h/1294}%"></span>`}
  view(6,`<div class="paper" id="paper"><div id="ink">${html}</div></div><div class="floatcaps"><span class="cap"><b>${s.name}</b></span><span class="cap">صفحة ${ar(p)}<span class="prog"><i style="width:${Math.round(p/604*100)}%"></i></span></span><button class="captool" aria-label="العلامات" onclick="bookmarks()">${icon('mark')}</button><button class="captool" aria-label="خيارات القراءة" onclick="options()">${icon('list')}</button><button class="pagearrow" aria-label="الصفحة التالية" onclick="page(pg+1)">${ar(Math.min(604,p+1))} ‹</button></div>`);
  fit();document.fonts&&document.fonts.ready.then(fit);gestures()}
 function fit(){
  if(mode!==6)return;const ink=$('ink'),box=$('paper');if(!ink||!box)return;
- const w=box.clientWidth-4,h=box.clientHeight-4;if(w<=0||h<=0)return;
- const scale=1+Math.max(0,zoom)/12,width=Math.min(w,h*800/1294)*scale;
- ink.style.width=width+'px';ink.style.height=width*1294/800+'px';
- ink.style.margin=Math.max(0,(h-width*1294/800)/2)+'px auto 0';
- box.style.touchAction=scale>1?'pan-x pan-y':'pan-y';
- const hit=ink.querySelector('.hit');box.scrollTop=hit?Math.max(0,hit.offsetTop-h/3):0;box.scrollLeft=0;
- if(hit&&scale>1)box.scrollLeft=hit.offsetLeft+hit.offsetWidth/2-width+w/2}
-window.addEventListener('resize',fit);
+ const w=box.clientWidth,h=box.clientHeight;if(w<=0||h<=0)return;
+ // الصفحة تملأ عرض الشاشة كاملة دائمًا (لا تقييد بالارتفاع يصغّرها)،
+ // وارتفاعها بنسبة الصورة المقصوصة الفعلية حتى لا تتمدد الآيات.
+ const scale=1+Math.max(0,zoom)/12,width=w*scale;
+ const img=ink.querySelector('.facsimile');
+ const ratio=img&&img.naturalWidth?img.naturalHeight/img.naturalWidth:1294/800;
+ ink.style.width=width+'px';ink.style.height=(width*ratio)+'px';
+ ink.style.margin='0 auto';
+ box.style.touchAction='none';
+ const hit=ink.querySelector('.hit');
+ if(hit&&scale>1){box.scrollTop=Math.max(0,hit.offsetTop-h/3);box.scrollLeft=Math.max(0,hit.offsetLeft+hit.offsetWidth/2-w/2)}
+ else if(!fit.keepScroll){box.scrollTop=0;box.scrollLeft=0}
+ // تحميل مسبق للصفحتين المجاورتين حتى يكون التقليب فوريًا نظيفًا
+ for(let q of [pg-1,pg+1])if(q>=1&&q<=604){let im=new Image();im.src='madani/page'+String(q).padStart(3,'0')+'.png'}}
+window.addEventListener('resize',()=>{fit.keepScroll=true;fit();fit.keepScroll=false});
 function full(){document.body.classList.toggle('full');fit()}
-function gestures(){let x,y,t,held=false,b=$('paper');
+function gestures(){let x,y,lx,ly,t,held=false,axis='',b=$('paper');
  b.oncontextmenu=e=>e.preventDefault();
- b.onpointerdown=e=>{x=e.clientX;y=e.clientY;held=false;let a=e.target.closest('[data-id]');clearTimeout(t);if(a)t=setTimeout(()=>{held=true;verse(+a.dataset.id)},490)};
- b.onpointermove=e=>{if(Math.abs(e.clientX-x)+Math.abs(e.clientY-y)>12)clearTimeout(t)};
+ b.onpointerdown=e=>{x=lx=e.clientX;y=ly=e.clientY;held=false;axis='';let a=e.target.closest('[data-id]');clearTimeout(t);if(a)t=setTimeout(()=>{held=true;verse(+a.dataset.id)},490);try{b.setPointerCapture(e.pointerId)}catch(_){}};
+ b.onpointermove=e=>{let dx=e.clientX-x,dy=e.clientY-y;
+  if(Math.abs(dx)+Math.abs(dy)>12)clearTimeout(t);
+  // محور واحد يُحسم مبكرًا: أفقي للتقليب أو عمودي للتمرير اليدوي،
+  // فلا يتداخل تمرير المتصفح مع التقليب ولا تظهر صفحتان معًا.
+  if(!axis&&Math.max(Math.abs(dx),Math.abs(dy))>14)axis=Math.abs(dx)>Math.abs(dy)?'x':'y';
+  if(axis==='y'||zoom>0){b.scrollTop-=e.clientY-ly;if(zoom>0)b.scrollLeft-=e.clientX-lx}
+  lx=e.clientX;ly=e.clientY};
  b.onpointercancel=()=>{held=true;clearTimeout(t)};
  b.onpointerup=e=>{clearTimeout(t);if(held)return;let dx=e.clientX-x,dy=e.clientY-y;
- if(zoom<=0&&Math.abs(dx)>48&&Math.abs(dx)>Math.abs(dy)*1.4)page(pg+(dx>0?1:-1));else if(Math.abs(dx)+Math.abs(dy)<10)full()};
+  if(zoom<=0&&axis==='x'&&Math.abs(dx)>48)page(pg+(dx>0?1:-1));
+  else if(Math.abs(dx)+Math.abs(dy)<10)full()};
 }
 function verse(i){let v=A[i];set('last',[v.n,v.id]);focus=i;
  document.querySelectorAll('#ink [data-id]').forEach(el=>el.classList.toggle('hit',+el.dataset.id===i));
