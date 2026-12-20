@@ -6,10 +6,14 @@ Madina mushaf, Hafs; per-page width/height, ayah end markers, surah
 headers, SHA-256 of each gzipped asset). Each SVG is verified against
 pinned raw-content hashes (see RAW_SHA256), rasterised to the app's 800x1294 page canvas, surah
 header names are drawn like Tawasol does, and ayah touch zones are
-derived from the index markers so they sit over their ayahs.
+derived from the index markers so they sit over their ayahs. A printed
+mushaf header (surah name and juz) and footer (page number) are drawn
+inside the page image itself, in reserved top/bottom bands: the page
+artwork is scaled into the space between the bands, so no ayah is
+covered and the zones are transformed by the same scale/offset.
 """
 from pathlib import Path
-import gzip, io, json, os, urllib.request, hashlib
+import gzip, io, json, os, re, urllib.request, hashlib
 
 root = Path(__file__).resolve().parent
 assets = root / 'assets'
@@ -634,6 +638,39 @@ RAW_SHA256 = (
 )
 
 
+# Printed header/footer bands inside the 800x1294 page canvas.
+HEADER_H = 58
+FOOTER_H = 52
+BROWN = '#7a4a12'
+GOLD = '#b8860b'
+
+
+def _ar_num(n):
+    return str(n).translate(str.maketrans('0123456789', '٠١٢٣٤٥٦٧٨٩'))
+
+
+def _printed_bands(draw, page, surah, juz, header_cy, footer_cy):
+    """Surah + juz above the page, page number below it, mushaf style."""
+    from PIL import ImageFont
+    font = ImageFont.truetype(str(FONT), 30)
+    small = ImageFont.truetype(str(FONT), 26)
+    # Right: surah name; left: juz. Thin gold rule with a centre diamond.
+    draw.text((772, header_cy), f'سورة {surah}', font=font, fill=BROWN, anchor='rm')
+    draw.text((28, header_cy), f'الجزء {_ar_num(juz)}', font=font, fill=BROWN, anchor='lm')
+    rule_y = header_cy + 26
+    draw.line([(28, rule_y), (372, rule_y)], fill=GOLD, width=2)
+    draw.line([(428, rule_y), (772, rule_y)], fill=GOLD, width=2)
+    draw.polygon([(400, rule_y - 7), (409, rule_y), (400, rule_y + 7),
+                  (391, rule_y)], fill=GOLD)
+    # Footer: page number in a small gold-ringed medallion, flanked rules.
+    draw.line([(28, footer_cy), (352, footer_cy)], fill=GOLD, width=2)
+    draw.line([(448, footer_cy), (772, footer_cy)], fill=GOLD, width=2)
+    draw.ellipse([370, footer_cy - 22, 430, footer_cy + 22],
+                 outline=GOLD, width=2)
+    draw.text((400, footer_cy - 5), _ar_num(page), font=small, fill=BROWN,
+              anchor='mm')
+
+
 def fetch(rel):
     if LOCAL:
         data = (Path(LOCAL) / rel).read_bytes()
@@ -661,7 +698,7 @@ def fetch(rel):
 def _page(job):
     import cairosvg
     from PIL import Image, ImageDraw, ImageFont
-    p, meta, first, nxt = job
+    p, meta, first, nxt, surah, juz = job
     svg = fetch(f'mushaf/{p:03}.svg')
     digest = hashlib.sha256(svg).hexdigest()
     if digest != RAW_SHA256[p - 1]:
@@ -670,19 +707,31 @@ def _page(job):
             f"expected {RAW_SHA256[p - 1][:16]}...; index assetSha256 "
             f"{meta.get('assetSha256', '')[:16]}...)")
     w, h = float(meta['width']), float(meta['height'])
-    scale = 800 / w
-    ph = round(h * scale)
-    png = cairosvg.svg2png(bytestring=svg, output_width=800, output_height=ph,
+    if p <= 2:
+        # The first two pages are square and ornate with wide white
+        # margins: keep them full width and print the bands in the
+        # margins above/below, touching nothing of the artwork.
+        scale = 800 / w
+        pw, ph = 800, round(h * scale)
+        ox, oy = 0, (1294 - ph) // 2
+        header_cy, footer_cy = oy // 2, oy + ph + (1294 - oy - ph) // 2
+    else:
+        # Reserve the printed bands and scale the artwork between them.
+        scale = min(800 / w, (1294 - HEADER_H - FOOTER_H) / h)
+        pw, ph = round(w * scale), round(h * scale)
+        ox, oy = (800 - pw) // 2, HEADER_H + (1294 - HEADER_H - FOOTER_H - ph) // 2
+        header_cy, footer_cy = HEADER_H // 2 - 4, 1294 - FOOTER_H // 2
+    png = cairosvg.svg2png(bytestring=svg, output_width=pw, output_height=ph,
                            background_color='white')
     canvas = Image.new('RGB', (800, 1294), 'white')
-    oy = (1294 - ph) // 2
-    canvas.paste(Image.open(io.BytesIO(png)).convert('RGB'), (0, oy))
+    canvas.paste(Image.open(io.BytesIO(png)).convert('RGB'), (ox, oy))
     draw = ImageDraw.Draw(canvas)
+    _printed_bands(draw, p, surah, juz, header_cy, footer_cy)
     for header in meta.get('headers') or []:
         if p <= 2:
             continue
-        font = ImageFont.truetype(str(FONT), round(800 * 0.045))
-        draw.text((400, oy + header['headerPosition'] * scale),
+        font = ImageFont.truetype(str(FONT), round(pw * 0.045))
+        draw.text((ox + pw // 2, oy + header['headerPosition'] * scale),
                   header['nameArabic'], font=font, fill='#884300', anchor='mm')
     folder = assets / 'madani'
     folder.mkdir(exist_ok=True)
@@ -706,7 +755,7 @@ def _page(job):
                 y += 35.9
             segments.append((mx - 12, my, right))
         for x0, ly, x1 in segments:
-            X = max(0, min(round(x0 * scale), 799))
+            X = max(0, min(round(ox + x0 * scale), 799))
             Y = max(0, min(round(oy + (ly - 21) * scale), 1293))
             W = max(8, min(round((x1 - x0) * scale), 800 - X))
             H = max(8, min(round(38 * scale), 1294 - Y))
@@ -721,10 +770,30 @@ def main():
     pages_meta = index['pages']
     assert len(pages_meta) == 605 and pages_meta[1] and pages_meta[604]
     FONT.write_bytes(fetch('fonts/AmiriQuran-Regular.ttf'))
-    app_pages = json.loads((assets / 'pages.js').read_text().split(',J=')[0].split('=')[1])
+    pages_js = (assets / 'pages.js').read_text()
+    app_pages = json.loads(pages_js.split(',J=')[0].split('=')[1])
+    juz_starts = json.loads(pages_js.split(',J=')[1].rstrip(';\n'))
+    # Surah of each page's first ayah, from the app's own data.js.
+    surahs = re.findall(r'\{"id":(\d+),"name":"([^"]+)"[^}]*?"total_verses":(\d+)',
+                        (assets / 'data.js').read_text())
+    assert len(surahs) == 114, len(surahs)
+    surah_starts, gid = [], 1
+    for _sid, name, count in surahs:
+        surah_starts.append((gid, name))
+        gid += int(count)
+    assert gid == 6237, gid
+
+    def surah_of(first):
+        return [name for start, name in surah_starts if start <= first][-1]
+
+    def juz_of(first):
+        return max(j for j in range(1, 31) if juz_starts[j] <= first)
+
     boxes = [[] for _ in app_pages]
     total = 0
-    jobs = [(p, pages_meta[p], app_pages[p], app_pages[p + 1]) for p in range(1, 605)]
+    jobs = [(p, pages_meta[p], app_pages[p], app_pages[p + 1],
+             surah_of(app_pages[p]), juz_of(app_pages[p]))
+            for p in range(1, 605)]
     with Pool(4) as pool:
         for p, page_boxes, count in pool.imap_unordered(_page, jobs):
             boxes[p] = page_boxes

@@ -260,24 +260,24 @@ nav .navrow button.browse svg{width:18px;height:18px}
    فلا تغطي سطرًا ولا بطاقة، وكل شاشة تُمرَّر حتى آخر عنصر فوق الشريط السفلي.
    ارتفاعات ثابتة الخط: الهيدر ≈٨٦ + منطقة الأمان، الشريط السفلي ≈٨٧ + ٨،
    كبسولات الصفحة فوقه بفجوة، وحشوة المحتوى أكبر من ذلك كله بهامش واضح. */
-header{padding-top:calc(env(safe-area-inset-top,0px) + 10px)}
+header{padding-top:calc(var(--sat,0px) + 10px)}
 .subcap{line-height:1.4}
 .plabel{line-height:1.25}
-nav{bottom:calc(env(safe-area-inset-bottom,0px) + 8px)}
+nav{bottom:calc(var(--sab,0px) + 8px)}
 nav .navrow button{line-height:1.3}
-main{padding:calc(env(safe-area-inset-top,0px) + 100px) 12px calc(env(safe-area-inset-bottom,0px) + 132px)}
+main{padding:calc(var(--sat,0px) + 100px) 12px calc(var(--sab,0px) + 132px)}
 body.reading main{padding:0}
-.paper{padding:calc(env(safe-area-inset-top,0px) + 104px) 10px calc(env(safe-area-inset-bottom,0px) + 178px);overflow-y:auto;overflow-x:auto}
+.paper{padding:calc(var(--sat,0px) + 104px) 10px calc(var(--sab,0px) + 178px);overflow-y:auto;overflow-x:auto}
 .facsimile{width:100%;height:100%;object-fit:contain}
-.floatcaps{bottom:calc(env(safe-area-inset-bottom,0px) + 106px)}
-.bar{top:calc(env(safe-area-inset-top,0px) + 96px)}
-.sheet{max-height:calc(100dvh - env(safe-area-inset-top,0px) - 24px);padding-bottom:calc(env(safe-area-inset-bottom,0px) + 24px)}
-#toast{bottom:calc(env(safe-area-inset-bottom,0px) + 158px)}
+.floatcaps{bottom:calc(var(--sab,0px) + 106px)}
+.bar{top:calc(var(--sat,0px) + 96px)}
+.sheet{max-height:calc(100dvh - var(--sat,0px) - 24px);padding-bottom:calc(var(--sab,0px) + 24px)}
+#toast{bottom:calc(var(--sab,0px) + 158px)}
 .full .paper{padding:8px}
 @media (orientation:landscape) and (max-height:540px){
- main{padding-top:calc(env(safe-area-inset-top,0px) + 92px);padding-bottom:calc(env(safe-area-inset-bottom,0px) + 124px)}
- .paper{padding:calc(env(safe-area-inset-top,0px) + 98px) 10px calc(env(safe-area-inset-bottom,0px) + 168px)}
- .floatcaps{bottom:calc(env(safe-area-inset-bottom,0px) + 100px)}
+ main{padding-top:calc(var(--sat,0px) + 92px);padding-bottom:calc(var(--sab,0px) + 124px)}
+ .paper{padding:calc(var(--sat,0px) + 98px) 10px calc(var(--sab,0px) + 168px)}
+ .floatcaps{bottom:calc(var(--sab,0px) + 100px)}
  .full .paper{padding:8px}
 }
 
@@ -286,18 +286,18 @@ body.reading main{padding:0}
    ناعم، وتختفي تلقائيًا بعد ثوانٍ. الأحجام والمواضع من إطارات الفيديو. */
 body.reading{background:#f6f0e2}
 body.dark.reading{background:#14100a}
-.paper{padding:calc(env(safe-area-inset-top,0px) + 52px) 6px calc(env(safe-area-inset-bottom,0px) + 58px)}
+.paper{padding:calc(var(--sat,0px) + 52px) 6px calc(var(--sab,0px) + 58px)}
 #ink{background:#fbf6ea}
 body.dark #ink{background:var(--paper)}
 /* الشريط الهادئ العلوي */
-.quietbar{position:fixed;top:calc(env(safe-area-inset-top,0px) + 6px);left:10px;right:10px;z-index:5;display:flex;align-items:center;gap:14px;direction:rtl;transition:opacity .3s ease,transform .3s ease}
+.quietbar{position:fixed;top:calc(var(--sat,0px) + 6px);left:10px;right:10px;z-index:5;display:flex;align-items:center;gap:14px;direction:rtl;transition:opacity .3s ease,transform .3s ease}
 .quietbar button{background:none;border:0;box-shadow:none;color:#8a5a1d;padding:4px;min-height:36px;display:grid;place-items:center}
 .quietbar svg{width:21px;height:21px;stroke-width:1.9}
 .quietbar .qcirc{border:1.6px solid #c8a86a;border-radius:50%;width:26px;height:26px;min-height:26px;padding:0}
 .quietbar .qcirc svg{width:15px;height:15px}
 .quietbar .qsurah{margin-inline-start:auto;background:rgba(243,233,210,.92);border-radius:999px;padding:5px 12px;min-height:32px;display:flex;gap:5px;align-items:center;font-size:14px;font-weight:bold;color:#7c4a12;box-shadow:0 2px 8px rgba(101,66,18,.10)}
 .qchev{color:#b98a2e;font-size:15px;line-height:1}
-.quietpage{position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) + 14px);inset-inline-start:14px;z-index:5;background:rgba(243,233,210,.92);border:0;border-radius:999px;padding:5px 12px;min-height:32px;display:flex;gap:5px;align-items:center;font-size:14px;font-weight:bold;color:#7c4a12;box-shadow:0 2px 8px rgba(101,66,18,.10);transition:opacity .3s ease,transform .3s ease}
+.quietpage{position:fixed;bottom:calc(var(--sab,0px) + 14px);inset-inline-start:14px;z-index:5;background:rgba(243,233,210,.92);border:0;border-radius:999px;padding:5px 12px;min-height:32px;display:flex;gap:5px;align-items:center;font-size:14px;font-weight:bold;color:#7c4a12;box-shadow:0 2px 8px rgba(101,66,18,.10);transition:opacity .3s ease,transform .3s ease}
 body.dark .quietbar button{color:#e7c877}
 body.dark .quietbar .qsurah,body.dark .quietpage{background:rgba(44,33,19,.94);color:#f3dd9e}
 /* الحالة الموسعة: ظهور/اختفاء ناعم */
@@ -310,7 +310,7 @@ body.reading.chrome .quietpage{opacity:0;transform:translateY(10px);pointer-even
 @media (min-width:760px){body.reading:not(.chrome) nav{transform:translate(-50%,26px)}}
 @media (orientation:landscape) and (max-height:540px){body.reading:not(.chrome) nav{transform:translate(-50%,26px)}}
 /* أحجام الحالة الموسعة كالمرجع */
-header{padding:calc(env(safe-area-inset-top,0px) + 10px) 12px 2px;gap:7px}
+header{padding:calc(var(--sat,0px) + 10px) 12px 2px;gap:7px}
 .toprow{gap:8px}
 .circle{width:52px;height:52px;min-height:52px;background:rgba(255,255,255,.97);border:0;color:#4a3a22;box-shadow:0 4px 16px rgba(93,55,20,.16)}
 .circle svg{width:23px;height:23px}
@@ -321,7 +321,7 @@ header{padding:calc(env(safe-area-inset-top,0px) + 10px) 12px 2px;gap:7px}
 .subcap svg{width:15px;height:15px;color:#b98a2e}
 .subcap b{color:#4a3a22}
 .subchev{color:#b98a2e}
-.floatcaps{bottom:calc(env(safe-area-inset-bottom,0px) + 118px);left:12px;right:12px;gap:8px}
+.floatcaps{bottom:calc(var(--sab,0px) + 118px);left:12px;right:12px;gap:8px}
 .cap{background:rgba(255,255,255,.97);border:0;min-height:46px;padding:8px 18px;font-size:14px;color:#4a3a22;box-shadow:0 4px 16px rgba(93,55,20,.16)}
 .cap b{color:#4a3a22}
 .cap.pagecap{flex-direction:column;gap:3px;padding:6px 16px;font-size:12.5px}
@@ -329,7 +329,7 @@ header{padding:calc(env(safe-area-inset-top,0px) + 10px) 12px 2px;gap:7px}
 .cap .prog i{background:#8a5a1d}
 .captool{width:46px;height:46px;min-height:46px;background:rgba(255,255,255,.97);border:0;color:#b98a2e;box-shadow:0 4px 16px rgba(93,55,20,.16)}
 .captool svg{width:21px;height:21px}
-nav{bottom:calc(env(safe-area-inset-bottom,0px) + 10px);left:10px;right:10px;background:rgba(255,255,255,.98);border:0;border-radius:26px;padding:10px 14px 8px;box-shadow:0 14px 38px rgba(93,55,20,.22)}
+nav{bottom:calc(var(--sab,0px) + 10px);left:10px;right:10px;background:rgba(255,255,255,.98);border:0;border-radius:26px;padding:10px 14px 8px;box-shadow:0 14px 38px rgba(93,55,20,.22)}
 .player{padding:2px 2px 8px;gap:6px}
 .plabel b{font-size:14.5px;color:#38240f}
 .plabel small{font-size:12px;color:#8a7a5c}
@@ -348,10 +348,59 @@ body.dark .circle,body.dark .searchcap,body.dark .subcap,body.dark .cap,body.dar
 body.dark .subcap b,body.dark .cap b,body.dark .plabel b{color:#f3dd9e}
 body.dark nav{background:rgba(30,22,13,.98)}
 body.dark nav .navrow button.browse,body.dark nav .navrow button.browse.on{background:#3a2a12;color:#f3dd9e}
-main{padding:calc(env(safe-area-inset-top,0px) + 108px) 12px calc(env(safe-area-inset-bottom,0px) + 142px)}
+main{padding:calc(var(--sat,0px) + 108px) 12px calc(var(--sab,0px) + 142px)}
 body.reading main{padding:0}
 @media (orientation:landscape) and (max-height:540px){
- .paper{padding:calc(env(safe-area-inset-top,0px) + 48px) 6px calc(env(safe-area-inset-bottom,0px) + 52px)}
- .floatcaps{bottom:calc(env(safe-area-inset-bottom,0px) + 112px)}
- main{padding-top:calc(env(safe-area-inset-top,0px) + 100px);padding-bottom:calc(env(safe-area-inset-bottom,0px) + 134px)}
+ .paper{padding:calc(var(--sat,0px) + 48px) 6px calc(var(--sab,0px) + 52px)}
+ .floatcaps{bottom:calc(var(--sab,0px) + 112px)}
+ main{padding-top:calc(var(--sat,0px) + 100px);padding-bottom:calc(var(--sab,0px) + 134px)}
 }
+
+/* v8 — مناطق أمان حقيقية: env() ترجع صفرًا في WebView الأندرويد، فتمرّر
+   Main.java قيم شريطي الحالة والتنقل إلى --sat/--sab، وتبقى env احتياطيًا
+   للمتصفحات مع viewport-fit=cover. الصفحة بعرض الشاشة كاملًا وتتوسط
+   المساحة بين الشريطين على خلفية بيضاء مدمجة مع بياض الصفحة، فلا فراغ
+   كريمي سفلي ولا قصّ نص ولا تمديد. */
+:root{--sat:env(safe-area-inset-top,0px);--sab:env(safe-area-inset-bottom,0px)}
+body.reading{background:#fff}
+body.dark.reading{background:#14100a}
+#ink{background:#fff}
+body.dark #ink{background:var(--paper)}
+.paper{padding:calc(var(--sat,0px) + 46px) 0 calc(var(--sab,0px) + 16px)}
+.quietbar{top:calc(var(--sat,0px) + 6px)}
+.quietpage{bottom:calc(var(--sab,0px) + 12px)}
+@media (orientation:landscape) and (max-height:540px){
+ .paper{padding:calc(var(--sat,0px) + 44px) 0 calc(var(--sab,0px) + 14px)}
+}
+.facsimile{object-fit:fill}
+
+/* v9 — قراءة بملء الشاشة: صورة الصفحة وحدها من الطرف للطرف وبطول
+   التليفون، بلا أي أيقونات أو كبسولات فوقها، فاسم السورة والجزء ورقم
+   الصفحة المطبوعة في الصورة ظاهرة كاملة بلا قصّ ولا تغطية. الضغط على
+   الصفحة/الآية يُظهر لوحة التحكم كاملة (أزرار علوية وبحث وكبسولة صلاة
+   وكبسولات سفلية وشريط تشغيل) فوق الصفحة الكاملة، داخل منطقتي أمان
+   شريطي الحالة والتنقل (--sat/--sab من Main.java)، وتختفي تلقائيًا
+   بعد ثوانٍ أو بضغطة ثانية. */
+body.reading{background:#fff}
+body.dark.reading{background:#14100a}
+body.reading main{position:fixed;inset:0;height:100dvh;padding:0}
+.paper{padding:0;height:100%}
+#ink{margin:0;background:#fff;outline:none;box-shadow:none;border:0;border-radius:0}
+body.dark #ink{background:var(--paper)}
+.facsimile{display:block;width:100%;height:100%;object-fit:fill;border-radius:0}
+/* لوحة التحكم مخفية تمامًا في القراءة حتى الضغط */
+body.reading:not(.chrome) header{opacity:0;visibility:hidden;transform:translateY(-18px);pointer-events:none}
+body.reading:not(.chrome) nav{opacity:0;visibility:hidden;transform:translateY(26px);pointer-events:none}
+body.reading:not(.chrome) .floatcaps{opacity:0;visibility:hidden;transform:translateY(16px);pointer-events:none}
+body.reading.chrome header,body.reading.chrome nav,body.reading.chrome .floatcaps{opacity:1;visibility:visible;transform:none}
+@media (min-width:760px){body.reading.chrome nav{transform:translateX(-50%)}body.reading:not(.chrome) nav{transform:translate(-50%,26px)}}
+@media (orientation:landscape) and (max-height:540px){
+ .paper{padding:0}
+ body.reading.chrome nav{transform:translateX(-50%)}
+ body.reading:not(.chrome) nav{transform:translate(-50%,26px)}
+}
+/* اللوحة عند ظهورها داخل منطقتي الأمان فلا تتداخل مع شريطي الهاتف */
+header{padding-top:calc(var(--sat,0px) + 10px)}
+nav{bottom:calc(var(--sab,0px) + 10px)}
+.floatcaps{bottom:calc(var(--sab,0px) + 118px)}
+#toast{bottom:calc(var(--sab,0px) + 158px)}

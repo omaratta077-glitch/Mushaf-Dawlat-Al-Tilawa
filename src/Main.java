@@ -14,6 +14,7 @@ import java.util.*;
 import org.json.*;
 public class Main extends Activity {
  WebView web; MediaPlayer player; boolean ready; String chosen;
+ int insetTop,insetBottom; // منطقتا أمان شريطي الحالة والتنقل بالبكسل
  SpeechRecognizer recognizer; boolean wantCorrection;
  // محرك التسميع Golden-Quran/tasmee-engine (اختياري وقت البناء): يُستدعى بالانعكاس
  // حتى يبقى التطبيق قابلًا للبناء والعمل بدونه، فيرجع لتعرف SpeechRecognizer أعلاه.
@@ -24,11 +25,26 @@ public class Main extends Activity {
   super.onCreate(b); prefs=getSharedPreferences("local",0);
   for(File f:getFilesDir().listFiles())if(f.getName().endsWith(".part"))f.delete();
   web=new WebView(this); setContentView(web);
-  web.setOnApplyWindowInsetsListener((v,i)->{v.setPadding(i.getSystemWindowInsetLeft(),i.getSystemWindowInsetTop(),i.getSystemWindowInsetRight(),i.getSystemWindowInsetBottom());return i;});
+  // حشوة WebView لا تحرّك العناصر الثابتة (position:fixed) فكانت الأيقونات
+  // تحت شريط الحالة وكبسولة الصفحة خلف شريط التنقل، وenv(safe-area) ترجع
+  // صفرًا هنا. نمرّر القيم الحقيقية لمتغيرات CSS --sat/--sab بدلًا من ذلك.
+  web.setOnApplyWindowInsetsListener((v,i)->{
+   insetTop=i.getSystemWindowInsetTop();insetBottom=i.getSystemWindowInsetBottom();
+   v.setPadding(0,0,0,0);applyInsets();return i;});
   web.getSettings().setJavaScriptEnabled(true);web.getSettings().setDomStorageEnabled(true);
   web.getSettings().setAllowFileAccess(false);web.getSettings().setAllowContentAccess(false);
-  web.setWebChromeClient(new WebChromeClient());web.setWebViewClient(new WebViewClient(){public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){return true;}});
+  web.setWebChromeClient(new WebChromeClient());web.setWebViewClient(new WebViewClient(){
+   public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){return true;}
+   public void onPageFinished(WebView v,String url){applyInsets();}
+  });
   web.addJavascriptInterface(new Bridge(),"Device");web.loadUrl("file:///android_asset/index.html");
+ }
+ void applyInsets(){
+  float d=getResources().getDisplayMetrics().density;
+  js(String.format(Locale.US,
+   "document.documentElement.style.setProperty('--sat','%.1fpx');"
+   +"document.documentElement.style.setProperty('--sab','%.1fpx');"
+   +"if(window.fit)fit();",insetTop/d,insetBottom/d));
  }
  void msg(String m){runOnUiThread(()->Toast.makeText(this,m,Toast.LENGTH_LONG).show());}
  void js(String s){runOnUiThread(()->{if(!isDestroyed())web.evaluateJavascript(s,null);});}
