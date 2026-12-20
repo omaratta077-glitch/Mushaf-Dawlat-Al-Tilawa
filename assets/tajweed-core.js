@@ -40,6 +40,26 @@
     lam_allah_mufakhama: { name: 'لام لفظ الجلالة مفخمة', color: '#283593', how: 'لام اسم الله بعد فتح أو ضم: تُفخم.' },
     lam_allah_muraqaqa:  { name: 'لام لفظ الجلالة مرققة', color: '#00897b', how: 'لام اسم الله بعد كسر: تُرقق.' }
   };
+  var RULE_CATEGORY = {
+    izhar:'النون الساكنة والتنوين', izhar_mutlaq:'النون الساكنة والتنوين',
+    idgham_ghunna:'النون الساكنة والتنوين', idgham_plain:'النون الساكنة والتنوين',
+    iqlab:'النون الساكنة والتنوين', ikhfa:'النون الساكنة والتنوين',
+    ikhfa_shafawi:'الميم الساكنة', idgham_mithlayn:'الميم الساكنة',
+    izhar_shafawi:'الميم الساكنة', ghunna:'الغنة والقلقلة', qalqala:'الغنة والقلقلة',
+    madd_tabii:'المدود', madd_muttasil:'المدود', madd_munfasil:'المدود',
+    madd_lazim:'المدود', madd_arid:'المدود', madd_lin:'المدود',
+    lam_shamsi:'اللامات والراء', lam_qamari:'اللامات والراء',
+    ra_mufakhama:'اللامات والراء', ra_muraqaqa:'اللامات والراء',
+    lam_allah_mufakhama:'اللامات والراء', lam_allah_muraqaqa:'اللامات والراء',
+    hamzat_wasl:'الوقف والابتداء', waqf:'الوقف والابتداء'
+  };
+  var RULE_AMOUNT = {
+    madd_tabii:'حركتان', madd_muttasil:'٤ أو ٥ حركات', madd_munfasil:'٤ أو ٥ حركات',
+    madd_lazim:'٦ حركات', madd_arid:'٢ أو ٤ أو ٦ عند الوقف',
+    madd_lin:'حركتان، وعند الوقف ٢ أو ٤ أو ٦',
+    ghunna:'حركتان', idgham_ghunna:'غنة حركتين', iqlab:'غنة حركتين',
+    ikhfa:'غنة حركتين', ikhfa_shafawi:'غنة حركتين', idgham_mithlayn:'غنة حركتين'
+  };
   var WAQF_MARKS = {
     '\u06d6': 'الوصل أولى (صلى)', '\u06d7': 'الوقف أولى (قلى)',
     '\u06d8': 'وقف لازم (مـ)', '\u06d9': 'لا وقف (لا)',
@@ -98,7 +118,9 @@
         how: RULE_INFO[type].how, wordIndex: wi,
         word: expected[wi] ? expected[wi].word : '',
         verse: expected[wi] ? expected[wi].verse : null,
-        detail: detail || '', checkable: checkable || 'guidance'
+        detail: detail || '', checkable: checkable || 'guidance',
+        category: RULE_CATEGORY[type] || 'أحكام أخرى',
+        amount: RULE_AMOUNT[type] || ''
       });
     }
     flat.forEach(function (f, idx) {
@@ -237,7 +259,7 @@
       MAKHRAJ_PAIRS.forEach(function (pr) {
         if (exp.indexOf(pr[0]) >= 0 && p.spoken.indexOf(pr[0]) < 0 &&
             p.spoken.indexOf(pr[1]) >= 0 && exp.indexOf(pr[1]) < 0) {
-          alerts.push({ kind: 'makhraj', wordIndex: p.ei,
+          alerts.push({ kind: 'makhraj', category: 'حرف', wordIndex: p.ei,
             text: 'تنبيه مخرج محتمل: «' + expected[p.ei].word + '» سُمعت قريبة من «' +
               p.spoken + '» — راجع نطق حرف ' + pr[0] + ' حتى لا يخرج ' + pr[1] + '.' });
         }
@@ -258,7 +280,7 @@
           expWritten.slice(0, i) + expWritten.slice(i + 1) === p.spoken;
       });
       if (hasMadd && droppedMadd) {
-        alerts.push({ kind: 'madd', wordIndex: p.ei,
+        alerts.push({ kind: 'madd', category: 'مد', wordIndex: p.ei,
           text: 'تنبيه مد محتمل: «' + expected[p.ei].word + '» سُمعت «' + p.spoken +
             '» بلا حرف مد ظاهر — أكمل المد حركتين على الأقل.' });
       }
@@ -275,7 +297,7 @@
       // العلامة الحقيقية ظهور حركة بعد النون في السمع (منا بعد) = إظهار.
       var noonVoweled = /ن[اوي]$/.test(pair.spoken) && /ن$/.test(expWord);
       if (noonVoweled && spokenNorm.length > r.wordIndex) {
-        alerts.push({ kind: 'idgham', wordIndex: r.wordIndex,
+        alerts.push({ kind: 'idgham', category: r.type === 'iqlab' ? 'إقلاب' : r.type === 'ikhfa' ? 'إخفاء' : 'إدغام', wordIndex: r.wordIndex,
           text: 'تنبيه ' + r.name + ' محتمل عند «' + r.word + '»: ظهرت حركة بعد النون في السمع، ' +
             'تأكد من ' + (r.type === 'iqlab' ? 'قلبها ميمًا مخفاة مع غنة.' :
               r.type === 'ikhfa' ? 'إخفائها مع غنة لا إظهارها.' : 'إدغامها في الحرف التالي.') });
@@ -292,7 +314,7 @@
       var verseEnd = !expected[opts.position] ||
         expected[opts.position].verse !== at.verse;
       if (!hasWaqfMark && !verseEnd) {
-        alerts.push({ kind: 'waqf', wordIndex: opts.position - 1,
+        alerts.push({ kind: 'waqf', category: 'وقف', wordIndex: opts.position - 1,
           text: 'تنبيه وقف: توقفت عند «' + at.word + '» وهو ليس موضع وقف في الآية — ' +
             'أكمل لموضع وقف أو ارجع كلمة وابدأ منها.' });
       }
