@@ -20,6 +20,9 @@ const paths={
  repeat:'M17 2l4 4-4 4M21 6H8a4 4 0 0 0-4 4v1M7 22l-4-4 4-4M3 18h13a4 4 0 0 0 4-4v-1',
  compass:'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM15 9l-2 6-4-2 2-6Z',
  bead:'M12 21a8 8 0 1 1 8-8M12 3v3M20 13h-3',
+ star:'M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8Z',
+ dots:'M5 12h.01M12 12h.01M19 12h.01',
+ back:'M15 5l-7 7 7 7',
  mic:'M12 15a3 3 0 0 1-3-3V6a3 3 0 1 1 6 0v6a3 3 0 0 1-3 3ZM5 11a7 7 0 0 0 14 0M12 18v3'};
 const icon=k=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+paths[k]+'"/></svg>';
 const A=[null],starts=[0],notes=get('notes',{}),seen=get('seen',{}),bar=document.querySelector('header');
@@ -28,16 +31,20 @@ const locate=(arr,id)=>{let i=1;while(arr[i+1]<=id)i++;return i};
 let pg=1,focus=0,zoom=Math.max(0,+L.zoom||0);
 const navs=[['book','القراءة'],['tools','الأدوات'],['dua','الأذكار'],['sound','الاستماع'],['shelf','الكتب']];
 let playing=false,repeat=L.repeat==='1',navIdx=0;
-function nav(i){navIdx=i;let n=+L.sura||current||1;document.querySelector('nav').innerHTML=`<div class="player"><div class="grow plabel"><b>استماع</b><small>${Q[n-1].name}</small></div><span class="chev">⌃</span><button class="pbtn ${repeat?'on':''}" aria-label="تكرار السورة" onclick="toggleRepeat()">${icon('repeat')}</button><button class="pbtn" aria-label="السورة السابقة" onclick="playSura(${Math.max(1,n-1)})">${icon('prev')}</button><button class="play" aria-label="تشغيل أو إيقاف" onclick="togglePlay()">${icon(playing?'pause':'play')}</button><button class="pbtn" aria-label="السورة التالية" onclick="playSura(${Math.min(114,n+1)})">${icon('next')}</button></div><div class="navrow"><button class="browse ${i===0?'on':''}" onclick="go(0)">${icon('book')}تصفح</button>${navs.slice(1).map(([k,t],j)=>`<button aria-label="${t}" class="${i===j+1?'on':''}" onclick="go(${j+1})">${icon(k)}</button>`).join('')}</div>`}
-
+function nav(i){navIdx=i;let n=+L.sura||current||1;document.querySelector('nav').innerHTML=`<div class="player"><button class="chev" aria-label="إخفاء الأشرطة" onclick="setChrome(false)">⌃</button><div class="grow plabel"><b>استماع</b><small>${Q[n-1].name}</small></div><button class="pbtn" aria-label="السورة التالية" onclick="playSura(${Math.min(114,n+1)})">${icon('next')}</button><button class="play" aria-label="تشغيل أو إيقاف" onclick="togglePlay()">${icon(playing?'pause':'play')}</button><button class="pbtn" aria-label="السورة السابقة" onclick="playSura(${Math.max(1,n-1)})">${icon('prev')}</button><button class="pbtn ${repeat?'on':''}" aria-label="تكرار السورة" onclick="toggleRepeat()">${icon('repeat')}</button></div><div class="navrow"><button class="browse ${i===0?'on':''}" onclick="go(0)">${icon('book')}تصفح</button>${navs.slice(1).map(([k,t],j)=>`<button aria-label="${t}" class="${i===j+1?'on':''}" onclick="go(${j+1})">${icon(k)}</button>`).join('')}</div>`}
+let chromeTimer=0;
+function setChrome(show){document.body.classList.toggle('chrome',!!show);clearTimeout(chromeTimer);if(show&&mode===6)chromeTimer=setTimeout(()=>{if(mode===6&&!$('shade'))setChrome(false)},4500)}
+function pokeChrome(){if(document.body.classList.contains('chrome'))setChrome(true)}
+document.addEventListener('pointerdown',e=>{if(e.target.closest('header,nav,.floatcaps'))pokeChrome()},true);
 function go(i){[resume,tools,dhikr,audio,books][i]()}
 function closeSheet(){document.body.querySelector('#shade')?.remove();if(window.correctionStop&&mode!==7)correctionStop()}
-function back(){if($('shade'))closeSheet();else if(document.body.classList.contains('full'))full();else if(mode!==6)resume();else return false;return true}
+function back(){if($('shade'))closeSheet();else if(mode===6&&document.body.classList.contains('chrome'))setChrome(false);else if(mode!==6)resume();else return false;return true}
 function night(){L.night=document.body.classList.toggle('dark')?'1':'0'}
 function sheet(title,h){closeSheet();document.body.insertAdjacentHTML('beforeend',`<div id="shade" onclick="if(event.target===this)closeSheet()"><div class="sheet"><div class="row"><b class="grow">${title}</b><button onclick="closeSheet()">إغلاق ×</button></div>${h}</div></div>`)}
 function nextPrayerText(){try{let i=+L.city||0,[name,x,y]=cities[i];if(i===7)[x,y]=get('coords',[24.714,46.675]);let pt=new adhan.PrayerTimes(new adhan.Coordinates(x,y),new Date(),adhan.CalculationMethod[L.method||'UmmAlQura']()),now=new Date();for(let j=0;j<keys.length;j++)if(pt[keys[j]]>now)return prayers[j]+' '+pt[keys[j]].toLocaleTimeString('ar-EG',{hour:'2-digit',minute:'2-digit'});return 'الفجر غدًا'}catch(e){return ''}}
-function headerBar(sub){bar.innerHTML=`<div class="toprow"><button class="circle" aria-label="القائمة" onclick="tools()">${icon('menu')}</button><button class="circle" aria-label="التنبيهات" onclick="notifications()">${icon('bell')}<span class="dot"></span></button><button class="searchcap" onclick="home();setTimeout(()=>$('find')&&$('find').focus(),50)">${icon('search')}بحث</button><button class="circle" aria-label="الإعدادات" onclick="tools()">${icon('gear')}</button></div>${sub?`<div class="subcap">${sub}</div>`:''}`}
-function view(m,h){closeSheet();document.body.classList.remove('full');document.body.classList.toggle('reading',m===6);legacyView(m,h);nav(({2:3,3:1,4:2,7:1,8:4,9:1})[m]||0);headerBar(m===6?`<b>الصلاة القادمة</b> ${nextPrayerText()} · الجزء ${ar(locate(J,P[pg]))}`:'')}
+function prayerCapText(){let t=nextPrayerText();let m=t.match(/^(\S+)\s+(.+)$/);return m?m[1]+' - '+m[2].replace(/\s*(ص|م)$/,''):t}
+function headerBar(sub){bar.innerHTML=`<div class="toprow"><button class="circle" aria-label="القائمة" onclick="tools()">${icon('menu')}</button><button class="circle" aria-label="التنبيهات" onclick="notifications()">${icon('bell')}<span class="dot"></span></button><button class="searchcap" onclick="home();setTimeout(()=>$('find')&&$('find').focus(),50)">${icon('search')}بحث</button><button class="circle" aria-label="الإعدادات" onclick="options()">${icon('gear')}</button></div>${sub?`<div class="subcap">${sub}</div>`:''}`}
+function view(m,h){closeSheet();document.body.classList.remove('full');document.body.classList.toggle('reading',m===6);legacyView(m,h);nav(({2:3,3:1,4:2,7:1,8:4,9:1})[m]||0);headerBar(m===6?`${icon('tools')}<b>${prayerCapText()}</b><span class="subchev">‹</span>`:'');if(m===6)setChrome(true);else{clearTimeout(chromeTimer);document.body.classList.remove('chrome')}}
 function notifications(){view(9,`<h2>التنبيهات</h2><div class="hadith"><h3>حديث اليوم</h3><div class="verse">«إنما الأعمال بالنيات، وإنما لكل امرئ ما نوى»</div><span class="src">متفق عليه</span><p>النية أساس قبول العمل، فاستحضر نيتك قبل القراءة والعبادة.</p></div><section><b>الصلاة القادمة</b><p>${nextPrayerText()}</p><button class="primary" onclick="prayer()">مواقيت الصلاة والقبلة</button></section>`)}
 function toggleRepeat(){repeat=!repeat;L.repeat=repeat?'1':'0';nav(navIdx);toast(repeat?'تكرار السورة مفعّل':'تكرار السورة متوقف')}
 function playSura(n){L.sura=n;playing=true;if(D)D.listen(n);nav(navIdx)}
@@ -49,7 +56,7 @@ function page(p,selected=0,id=0){
  set('last',[v.n,v.id]);seen[p]=1;set('seen',seen);
  let html=`<img class="facsimile" draggable="false" alt="صفحة ${ar(p)} من مصحف المدينة" src="madani/page${String(p).padStart(3,'0')}.png" onload="fit()" onerror="listRead(current,get('last',[1,1])[1]);toast('تعذر فتح الصورة، تم عرض النص')">`;
  if(typeof zones!=='undefined'&&zones[p])for(let [i,x,y,w,h] of zones[p]){let k=A[i].key;html+=`<span role="button" aria-label="${Q[A[i].n-1].name} الآية ${ar(A[i].id)}" data-id="${i}" class="zone ${i===selected?'hit':''} ${notes[k]?'noted':''} ${marks[k]?'flagged':''}" style="left:${100*x/800}%;top:${100*y/1294}%;width:${100*w/800}%;height:${100*h/1294}%"></span>`}
- view(6,`<div class="paper" id="paper"><div id="ink">${html}</div></div><div class="floatcaps"><span class="cap"><b>${s.name}</b></span><span class="cap">صفحة ${ar(p)}<span class="prog"><i style="width:${Math.round(p/604*100)}%"></i></span></span><button class="captool" aria-label="العلامات" onclick="bookmarks()">${icon('mark')}</button><button class="captool" aria-label="خيارات القراءة" onclick="options()">${icon('list')}</button><button class="pagearrow" aria-label="الصفحة التالية" onclick="page(pg+1)">${ar(Math.min(604,p+1))} ‹</button></div>`);
+ view(6,`<div class="quietbar"><button class="qsurah" onclick="home()"><span>${s.name}</span><span class="qchev">‹</span></button><button aria-label="البحث" onclick="home();setTimeout(()=>$('find')&&$('find').focus(),50)">${icon('search')}</button><button aria-label="الأدوات" onclick="tools()">${icon('tools')}</button><button aria-label="عرض الآيات" onclick="listRead(current,get('last',[1,1])[1])">${icon('book')}</button><button aria-label="خيارات القراءة" onclick="options()">${icon('dots')}</button><button class="qcirc" aria-label="الفهرس" onclick="home()">${icon('back')}</button><button aria-label="العلامات" onclick="bookmarks()">${icon('mark')}</button></div><div class="paper" id="paper"><div id="ink">${html}</div></div><button class="quietpage" aria-label="الانتقال إلى صفحة" onclick="jumpPage()"><span class="qchev">‹</span>${ar(p)}</button><div class="floatcaps"><button class="cap" onclick="home()"><b>${s.name}</b></button><button class="cap pagecap" onclick="jumpPage()"><span>صفحة ${ar(p)}</span><span class="prog"><i style="width:${Math.round(p/604*100)}%"></i></span></button><button class="captool" aria-label="العلامات" onclick="bookmarks()">${icon('star')}</button><button class="captool" aria-label="خيارات القراءة" onclick="options()">${icon('note')}</button></div>`);
  fit();document.fonts&&document.fonts.ready.then(fit);gestures()}
 function fit(){
  if(mode!==6)return;const ink=$('ink'),box=$('paper');if(!ink||!box)return;
@@ -69,7 +76,7 @@ function fit(){
  // تحميل مسبق للصفحتين المجاورتين حتى يكون التقليب فوريًا نظيفًا
  for(let q of [pg-1,pg+1])if(q>=1&&q<=604){let im=new Image();im.src='madani/page'+String(q).padStart(3,'0')+'.png'}}
 window.addEventListener('resize',()=>{fit.keepScroll=true;fit();fit.keepScroll=false});
-function full(){document.body.classList.toggle('full');fit()}
+function full(){setChrome(!document.body.classList.contains('chrome'))}
 function gestures(){let x,y,lx,ly,t,held=false,axis='',b=$('paper');
  b.oncontextmenu=e=>e.preventDefault();
  b.onpointerdown=e=>{x=lx=e.clientX;y=ly=e.clientY;held=false;axis='';let a=e.target.closest('[data-id]');clearTimeout(t);if(a)t=setTimeout(()=>{held=true;verse(+a.dataset.id)},490);try{b.setPointerCapture(e.pointerId)}catch(_){}};

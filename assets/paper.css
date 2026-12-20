@@ -280,3 +280,78 @@ body.reading main{padding:0}
  .floatcaps{bottom:calc(env(safe-area-inset-bottom,0px) + 100px)}
  .full .paper{padding:8px}
 }
+
+/* v7 — تصميم المرجع طبق الأصل: حالة قراءة هادئة بأيقونات بنية صغيرة وكبسولتي
+   السورة/الصفحة، وبالضغط تظهر الأزرار البيضاء الكبيرة وشريط الاستماع بتبديل
+   ناعم، وتختفي تلقائيًا بعد ثوانٍ. الأحجام والمواضع من إطارات الفيديو. */
+body.reading{background:#f6f0e2}
+body.dark.reading{background:#14100a}
+.paper{padding:calc(env(safe-area-inset-top,0px) + 52px) 6px calc(env(safe-area-inset-bottom,0px) + 58px)}
+#ink{background:#fbf6ea}
+body.dark #ink{background:var(--paper)}
+/* الشريط الهادئ العلوي */
+.quietbar{position:fixed;top:calc(env(safe-area-inset-top,0px) + 6px);left:10px;right:10px;z-index:5;display:flex;align-items:center;gap:14px;direction:rtl;transition:opacity .3s ease,transform .3s ease}
+.quietbar button{background:none;border:0;box-shadow:none;color:#8a5a1d;padding:4px;min-height:36px;display:grid;place-items:center}
+.quietbar svg{width:21px;height:21px;stroke-width:1.9}
+.quietbar .qcirc{border:1.6px solid #c8a86a;border-radius:50%;width:26px;height:26px;min-height:26px;padding:0}
+.quietbar .qcirc svg{width:15px;height:15px}
+.quietbar .qsurah{margin-inline-start:auto;background:rgba(243,233,210,.92);border-radius:999px;padding:5px 12px;min-height:32px;display:flex;gap:5px;align-items:center;font-size:14px;font-weight:bold;color:#7c4a12;box-shadow:0 2px 8px rgba(101,66,18,.10)}
+.qchev{color:#b98a2e;font-size:15px;line-height:1}
+.quietpage{position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) + 14px);inset-inline-start:14px;z-index:5;background:rgba(243,233,210,.92);border:0;border-radius:999px;padding:5px 12px;min-height:32px;display:flex;gap:5px;align-items:center;font-size:14px;font-weight:bold;color:#7c4a12;box-shadow:0 2px 8px rgba(101,66,18,.10);transition:opacity .3s ease,transform .3s ease}
+body.dark .quietbar button{color:#e7c877}
+body.dark .quietbar .qsurah,body.dark .quietpage{background:rgba(44,33,19,.94);color:#f3dd9e}
+/* الحالة الموسعة: ظهور/اختفاء ناعم */
+header,nav,.floatcaps{transition:opacity .32s ease,transform .32s ease}
+body.reading:not(.chrome) header{opacity:0;transform:translateY(-18px);pointer-events:none}
+body.reading:not(.chrome) nav{opacity:0;transform:translateY(26px);pointer-events:none}
+body.reading:not(.chrome) .floatcaps{opacity:0;transform:translateY(16px);pointer-events:none}
+body.reading.chrome .quietbar{opacity:0;transform:translateY(-10px);pointer-events:none}
+body.reading.chrome .quietpage{opacity:0;transform:translateY(10px);pointer-events:none}
+@media (min-width:760px){body.reading:not(.chrome) nav{transform:translate(-50%,26px)}}
+@media (orientation:landscape) and (max-height:540px){body.reading:not(.chrome) nav{transform:translate(-50%,26px)}}
+/* أحجام الحالة الموسعة كالمرجع */
+header{padding:calc(env(safe-area-inset-top,0px) + 10px) 12px 2px;gap:7px}
+.toprow{gap:8px}
+.circle{width:52px;height:52px;min-height:52px;background:rgba(255,255,255,.97);border:0;color:#4a3a22;box-shadow:0 4px 16px rgba(93,55,20,.16)}
+.circle svg{width:23px;height:23px}
+.circle .dot{display:none}
+.searchcap{flex:1;height:52px;background:rgba(255,255,255,.97);border:0;box-shadow:0 4px 16px rgba(93,55,20,.16);justify-content:center;color:#4a3a22;font-size:15px}
+.searchcap svg{width:20px;height:20px;color:#8a5a1d}
+.subcap{background:rgba(255,255,255,.97);border:0;padding:5px 14px;font-size:13px;color:#4a3a22;box-shadow:0 4px 14px rgba(93,55,20,.14)}
+.subcap svg{width:15px;height:15px;color:#b98a2e}
+.subcap b{color:#4a3a22}
+.subchev{color:#b98a2e}
+.floatcaps{bottom:calc(env(safe-area-inset-bottom,0px) + 118px);left:12px;right:12px;gap:8px}
+.cap{background:rgba(255,255,255,.97);border:0;min-height:46px;padding:8px 18px;font-size:14px;color:#4a3a22;box-shadow:0 4px 16px rgba(93,55,20,.16)}
+.cap b{color:#4a3a22}
+.cap.pagecap{flex-direction:column;gap:3px;padding:6px 16px;font-size:12.5px}
+.cap .prog{width:52px;height:4px;background:#eadfc2}
+.cap .prog i{background:#8a5a1d}
+.captool{width:46px;height:46px;min-height:46px;background:rgba(255,255,255,.97);border:0;color:#b98a2e;box-shadow:0 4px 16px rgba(93,55,20,.16)}
+.captool svg{width:21px;height:21px}
+nav{bottom:calc(env(safe-area-inset-bottom,0px) + 10px);left:10px;right:10px;background:rgba(255,255,255,.98);border:0;border-radius:26px;padding:10px 14px 8px;box-shadow:0 14px 38px rgba(93,55,20,.22)}
+.player{padding:2px 2px 8px;gap:6px}
+.plabel b{font-size:14.5px;color:#38240f}
+.plabel small{font-size:12px;color:#8a7a5c}
+.chev{background:none;border:0;color:#8a7a5c;font-size:16px;padding:4px;min-height:36px}
+.pbtn{width:38px;height:38px;min-height:38px;background:none;color:#6b5a3e}
+.pbtn svg{width:20px;height:20px}
+.play{width:48px;height:48px;min-height:48px;background:linear-gradient(180deg,#9a6428,#7c4a12);color:#fff7e8;border:0}
+.play svg{width:22px;height:22px}
+nav .navrow{gap:2px}
+nav .navrow button{padding:8px 1px;color:#8a7a5c}
+nav .navrow svg{width:23px;height:23px}
+nav .navrow button.on{background:none;color:#7c4a12;box-shadow:none}
+nav .navrow button.browse,nav .navrow button.browse.on{flex:1.6;background:#f3e9d2;color:#7c4a12;font-weight:bold;font-size:15px;border-radius:999px;padding:11px 8px;box-shadow:none}
+nav .navrow button.browse svg{width:21px;height:21px}
+body.dark .circle,body.dark .searchcap,body.dark .subcap,body.dark .cap,body.dark .captool{background:rgba(36,27,16,.97);color:#e7c877}
+body.dark .subcap b,body.dark .cap b,body.dark .plabel b{color:#f3dd9e}
+body.dark nav{background:rgba(30,22,13,.98)}
+body.dark nav .navrow button.browse,body.dark nav .navrow button.browse.on{background:#3a2a12;color:#f3dd9e}
+main{padding:calc(env(safe-area-inset-top,0px) + 108px) 12px calc(env(safe-area-inset-bottom,0px) + 142px)}
+body.reading main{padding:0}
+@media (orientation:landscape) and (max-height:540px){
+ .paper{padding:calc(env(safe-area-inset-top,0px) + 48px) 6px calc(env(safe-area-inset-bottom,0px) + 52px)}
+ .floatcaps{bottom:calc(env(safe-area-inset-bottom,0px) + 112px)}
+ main{padding-top:calc(env(safe-area-inset-top,0px) + 100px);padding-bottom:calc(env(safe-area-inset-bottom,0px) + 134px)}
+}
