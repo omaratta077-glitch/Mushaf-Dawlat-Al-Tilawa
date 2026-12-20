@@ -441,3 +441,31 @@ body.dark .homecard b{color:#f0d48a}
 .homenav button.on{background:#d9f0e2;color:#064e3b;font-weight:700}
 body.dark .homenav button.on{background:#173d31;color:#f0d48a}
 @media (max-width:420px){.lastsura{font-size:36px}.herotext h1{font-size:30px}.bannertext b{font-size:24px}.homecard b{font-size:23px}.cardart{width:108px;height:88px}.homecard{min-height:168px}}
+
+/* v11 — تصغير الشاشة الرئيسية بنسب المرجع: كل المحتوى ظاهر بلا قص */
+body.homemode main{padding:0 0 calc(var(--sab,0px) + 78px)}
+.homewrap{min-height:auto;padding-bottom:12px}
+.homehero{min-height:285px;padding:calc(var(--sat,0px) + 14px) 18px 30px;border-radius:0 0 50% 50%/0 0 26px 26px}
+.heroart{left:-14px;bottom:-6px;width:52%;max-width:215px}
+.herotext h1{font-size:28px;margin:0 0 16px}
+.hstar{font-size:19px}
+.lastread{font-size:14px}
+.lastread svg{width:16px;height:16px}
+.lastsura{font-size:35px;line-height:1.2;margin-top:2px}
+.lastpage{font-size:16px}
+.continuebtn{margin-top:12px;font-size:16px;padding:9px 24px;min-height:42px}
+.bellbtn{top:calc(var(--sat,0px) + 12px);left:14px;width:42px;height:42px}
+.bellbtn svg{width:21px;height:21px}
+.tasmeebanner{gap:10px;width:calc(100% - 24px);margin:14px 12px 0;border-radius:20px;padding:11px 14px}
+.bannerart{width:62px;height:62px}
+.bannertext b{font-size:23px;line-height:1.25;white-space:nowrap}
+.bannertext small{font-size:13px;white-space:nowrap}
+.bannerchev{width:36px;height:36px;font-size:22px}
+.homecards{gap:11px;padding:12px 12px 2px}
+.homecard{border-radius:20px;padding:12px 8px 10px;gap:4px;min-height:150px}
+.homecard b{font-size:22px}
+.cardart{width:96px;height:76px}
+body.homemode nav{left:0;right:0;bottom:0;border-radius:18px 18px 0 0;padding:6px 10px calc(var(--sab,0px) + 6px)}
+.homenav button{font-size:12px;padding:5px 1px;border-radius:14px;min-height:48px}
+.homenav button svg{width:22px;height:22px;margin-bottom:1px}
+@media (max-width:420px){.homehero{min-height:272px}.lastsura{font-size:33px}.herotext h1{font-size:26px}.bannertext b{font-size:22px}.homecard b{font-size:21px}.cardart{width:90px;height:72px}.homecard{min-height:142px}}
