@@ -53,9 +53,10 @@ function page(p,selected=0,id=0){
  fit();document.fonts&&document.fonts.ready.then(fit);gestures()}
 function fit(){
  if(mode!==6)return;const ink=$('ink'),box=$('paper');if(!ink||!box)return;
- const w=box.clientWidth,h=box.clientHeight;if(w<=0||h<=0)return;
- // الصفحة تملأ عرض الشاشة كاملة دائمًا (لا تقييد بالارتفاع يصغّرها)،
- // وارتفاعها بنسبة الصورة المقصوصة الفعلية حتى لا تتمدد الآيات.
+ const cs=getComputedStyle(box),padX=parseFloat(cs.paddingLeft)+parseFloat(cs.paddingRight);
+ const w=box.clientWidth-padX,h=box.clientHeight;if(w<=0||h<=0)return;
+ // الصفحة كاملة داخل عرض الشاشة بعد خصم حشوة الجانبين (clientWidth يشملها،
+ // وبدون خصمها تفيض الصفحة وتُقصّ أطرافها)، وارتفاعها بنسبة الصورة الفعلية.
  const scale=1+Math.max(0,zoom)/12,width=w*scale;
  const img=ink.querySelector('.facsimile');
  const ratio=img&&img.naturalWidth?img.naturalHeight/img.naturalWidth:1294/800;

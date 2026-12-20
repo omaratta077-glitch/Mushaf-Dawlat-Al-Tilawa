@@ -255,3 +255,28 @@ nav .navrow button.browse svg{width:18px;height:18px}
  .paper{padding:84px 0 146px}
  .floatcaps{bottom:108px}
 }
+
+/* v6 — إصلاح التنسيق: الصفحة كاملة بلا قص، وهوامش محتوى تكفي الأشرطة العائمة
+   فلا تغطي سطرًا ولا بطاقة، وكل شاشة تُمرَّر حتى آخر عنصر فوق الشريط السفلي.
+   ارتفاعات ثابتة الخط: الهيدر ≈٨٦ + منطقة الأمان، الشريط السفلي ≈٨٧ + ٨،
+   كبسولات الصفحة فوقه بفجوة، وحشوة المحتوى أكبر من ذلك كله بهامش واضح. */
+header{padding-top:calc(env(safe-area-inset-top,0px) + 10px)}
+.subcap{line-height:1.4}
+.plabel{line-height:1.25}
+nav{bottom:calc(env(safe-area-inset-bottom,0px) + 8px)}
+nav .navrow button{line-height:1.3}
+main{padding:calc(env(safe-area-inset-top,0px) + 100px) 12px calc(env(safe-area-inset-bottom,0px) + 132px)}
+body.reading main{padding:0}
+.paper{padding:calc(env(safe-area-inset-top,0px) + 104px) 10px calc(env(safe-area-inset-bottom,0px) + 178px);overflow-y:auto;overflow-x:auto}
+.facsimile{width:100%;height:100%;object-fit:contain}
+.floatcaps{bottom:calc(env(safe-area-inset-bottom,0px) + 106px)}
+.bar{top:calc(env(safe-area-inset-top,0px) + 96px)}
+.sheet{max-height:calc(100dvh - env(safe-area-inset-top,0px) - 24px);padding-bottom:calc(env(safe-area-inset-bottom,0px) + 24px)}
+#toast{bottom:calc(env(safe-area-inset-bottom,0px) + 158px)}
+.full .paper{padding:8px}
+@media (orientation:landscape) and (max-height:540px){
+ main{padding-top:calc(env(safe-area-inset-top,0px) + 92px);padding-bottom:calc(env(safe-area-inset-bottom,0px) + 124px)}
+ .paper{padding:calc(env(safe-area-inset-top,0px) + 98px) 10px calc(env(safe-area-inset-bottom,0px) + 168px)}
+ .floatcaps{bottom:calc(env(safe-area-inset-bottom,0px) + 100px)}
+ .full .paper{padding:8px}
+}

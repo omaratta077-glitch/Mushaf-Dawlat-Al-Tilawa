@@ -492,7 +492,7 @@
       '<div class="row"><button onclick="correctionManual()">تصحيح النص</button>' +
       '<button onclick="correctionReset()">إعادة</button></div></details>' +
       '<section id="corrRules"></section></div>' +
-      '<style>.corrwrap{margin-top:38px;padding-bottom:130px}' +
+      '<style>.corrwrap{margin-top:8px;padding-bottom:calc(env(safe-area-inset-bottom,0px) + 48px)}' +
       '.corr-controls{flex-wrap:wrap;gap:8px}.corr-controls select{flex:1 1 100%;min-width:0}' +
       '.corr-controls label{display:flex;align-items:center;gap:6px;flex:none}' +
       '#corrPage{font-size:26px;line-height:2.15;text-align:justify;text-align-last:center;padding:18px 16px}' +
