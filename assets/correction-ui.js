@@ -732,6 +732,8 @@
     if (engineMode) stopEngine();
     if (window.Device && Device.stopCorrection) { try { Device.stopCorrection(); } catch (e) {} }
     if (rec && listening) { try { rec.stop(); } catch (e) {} }
+    if (errAudio) { try { errAudio.pause(); } catch (e) {} }
+    if (verseAudio) { try { verseAudio.pause(); } catch (e) {} }
     listening = false;
   };
   function groupedWords() {
@@ -762,9 +764,19 @@
     if (!ok) { engineMode = false; return false; }
     return true;
   }
-  window.correctionOpen = function () {
+  window.correctionOpen = function (sura, from, to) {
     view(7, window.correctionView());
-    window.correctionSelect('fatiha');
+    if (sura && from) {
+      curSura = Math.max(1, Math.min(114, sura));
+      curFrom = Math.max(1, from);
+      curTo = Math.max(curFrom, Math.min(to || from, curFrom + 9));
+      if (el('corrSura')) el('corrSura').value = curSura;
+      if (el('corrFrom')) el('corrFrom').value = curFrom;
+      if (el('corrTo')) el('corrTo').value = curTo;
+      syncHeader(); resetAll();
+    } else {
+      window.correctionSelect('fatiha');
+    }
   };
   window.correctionMic = function () {
     if (window.Device && (Device.startCorrection || Device.startTasmee)) {
@@ -811,7 +823,7 @@
     rec.onerror = function (e) {
       el('corrStatus').textContent = heardAny
         ? 'توقف الاستماع. النتيجة أعلاه، واضغط الميكروفون للمتابعة.'
-        : 'تعذّر التعرف الصوتي (' + e.error + '). تأكد من إذن الميكروفون والاتصال، أو استخدم التجربة اليدوية.';
+        : 'تعذّر التعرف الصوتي (' + e.error + '). تأكد من إذن الميكروفون والاتصال، أو استخدم الإدخال اليدوي.';
     };
     rec.onend = function () {
       listening = false; el('corrMic').classList.remove('live');
@@ -906,7 +918,7 @@
 
       '<details class="corr-card corr-details"><summary>النص كما وصله التعرف الصوتي</summary>' +
       '<div class="corr-heard"><p id="corrHeard">— لم يصل نص بعد —</p></div></details>' +
-      '<details class="corr-card corr-details"><summary>تجربة يدوية بدون ميكروفون</summary>' +
+      '<details class="corr-card corr-details"><summary>إدخال النص يدويًا بدون ميكروفون</summary>' +
       '<textarea id="corrManual" rows="3" placeholder="اكتب أو الصق ما قرأته هنا"></textarea>' +
       '<div class="row"><button onclick="correctionManual()">تصحيح النص</button>' +
       '<button onclick="correctionReset()">إعادة</button></div></details>' +
