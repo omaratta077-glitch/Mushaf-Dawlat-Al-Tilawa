@@ -93,6 +93,59 @@
       if (window.D && D.listen) D.listen(curSura);
     }
   };
+  var errAudio = null, errBtn = null;
+  function verseAudioSources(verse) {
+    var pad = function (n) { return ('00' + n).slice(-3); };
+    var file = pad(curSura) + pad(verse || curFrom) + '.mp3';
+    var global = verse || curFrom;
+    if (typeof Q !== 'undefined')
+      for (var i = 0; i < curSura - 1; i++) global += Q[i].verses.length;
+    return [
+      'https://cdn.islamic.network/quran/audio/128/ar.alafasy/' + global + '.mp3',
+      'https://everyayah.com/data/Alafasy_128kbps/' + file,
+      'https://verses.quran.com/Alafasy/mp3/' + file
+    ];
+  }
+  window.correctionPlayError = function (btn, verse) {
+    var label = btn.querySelector('.err-play-label');
+    var bar = btn.parentNode.querySelector('.err-progress i');
+    if (errAudio && errBtn === btn && !errAudio.paused) {
+      errAudio.pause(); label.textContent = '▶ اسمع الآية'; return;
+    }
+    if (errAudio) { errAudio.pause(); }
+    if (errBtn && errBtn !== btn) {
+      var old = errBtn.querySelector('.err-play-label');
+      if (old) old.textContent = '▶ اسمع الآية';
+    }
+    errBtn = btn;
+    var sources = verseAudioSources(verse), idx = 0;
+    label.textContent = '⏳ جارٍ التحميل…';
+    function tryNext() {
+      if (idx >= sources.length) {
+        label.textContent = '⚠️ تعذّر التشغيل، تأكد من الإنترنت وحاول مجددًا';
+        return;
+      }
+      errAudio = new Audio(sources[idx++]);
+      errAudio.preload = 'auto';
+      errAudio.onplaying = function () { label.textContent = '⏸ إيقاف'; };
+      errAudio.onpause = function () {
+        if (label.textContent.indexOf('إيقاف') >= 0)
+          label.textContent = '▶ اسمع الآية';
+      };
+      errAudio.onended = function () {
+        label.textContent = '▶ اسمعها مرة أخرى';
+        if (bar) bar.style.width = '0%';
+      };
+      errAudio.ontimeupdate = function () {
+        if (bar && errAudio.duration)
+          bar.style.width = (100 * errAudio.currentTime / errAudio.duration) + '%';
+      };
+      errAudio.onerror = tryNext;
+      var pr = errAudio.play();
+      if (pr && pr.catch) pr.catch(function () { tryNext(); });
+    }
+    tryNext();
+  };
   function renderRules() {
     var box = el('corrRules'); if (!box) return;
     var groups = groupRules();
@@ -190,7 +243,9 @@
       '<span class="gate-word">«' + w + '»</span><br>' +
       'قلها صحيحة لتكمل، أو اضغط «تكملة» لتجاوزها وتُحسب عليك.' +
       '<div class="err-audio"><span class="err-audio-label">🎧 اسمع الآية بصوت الشيخ مشاري راشد العفاسي</span>' +
-      '<audio controls preload="none" src="' + verseAudioUrl(expected[blocked].verse) + '"></audio></div>';
+      '<button class="err-play-btn" onclick="correctionPlayError(this,' +
+      expected[blocked].verse + ')"><span class="err-play-label">▶ اسمع الآية</span></button>' +
+      '<div class="err-progress"><i></i></div></div>';
     el('corrGateBox').style.display = 'block';
     el('corrStatus').textContent = 'في انتظار الكلمة المطلوبة…';
   }
@@ -222,8 +277,9 @@
       '</div>' +
       '<div class="err-audio"><span class="err-audio-label">🎧 اسمعها صحيحة بصوت الشيخ مشاري راشد العفاسي · آية ' +
       arNum(e.verse || curFrom) + '</span>' +
-      '<audio controls preload="none" src="' + verseAudioUrl(e.verse || curFrom) +
-      '"></audio></div></div>';
+      '<button class="err-play-btn" onclick="correctionPlayError(this,' +
+      (e.verse || curFrom) + ')"><span class="err-play-label">▶ اسمع الآية</span></button>' +
+      '<div class="err-progress"><i></i></div></div></div>';
   }
   function renderErrors(list, emptyText) {
     var box = el('corrErrors'); if (!box) return;
@@ -998,7 +1054,7 @@
       '.err-card{flex-wrap:wrap}' +
       '.err-audio{flex:1 1 100%;background:#f2f8f4;border:1px solid #d8e8de;border-radius:14px;padding:8px 10px;margin-top:4px}' +
       '.err-audio-label{display:block;font-size:13px;font-weight:bold;color:#064e3b;margin-bottom:5px}' +
-      '.err-audio audio{width:100%;height:38px;display:block}' +
+      '.err-play-btn{width:100%;min-height:44px;border:0;border-radius:999px;background:linear-gradient(160deg,#0a6b4a,#064e3b);color:#fff;font-weight:bold;font-size:15px}' +'.err-progress{height:5px;background:#dcebe2;border-radius:99px;margin-top:7px;overflow:hidden}' +'.err-progress i{display:block;height:100%;width:0;background:#0a6b4a;border-radius:99px;transition:width .3s}' +'.err-card{text-align:right}' +'.err-explain,.err-fix,.err-word{text-align:right}' +
       /* تصغير شاشة التصحيح */
       '.corr-hero h2{font-size:25px}' +
       '.corr-sura-pick{font-size:19px}' +
