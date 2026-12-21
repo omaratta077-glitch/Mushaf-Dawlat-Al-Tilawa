@@ -469,3 +469,62 @@ body.homemode nav{left:0;right:0;bottom:0;border-radius:18px 18px 0 0;padding:6p
 .homenav button{font-size:12px;padding:5px 1px;border-radius:14px;min-height:48px}
 .homenav button svg{width:22px;height:22px;margin-bottom:1px}
 @media (max-width:420px){.homehero{min-height:272px}.lastsura{font-size:33px}.herotext h1{font-size:26px}.bannertext b{font-size:22px}.homecard b{font-size:21px}.cardart{width:90px;height:72px}.homecard{min-height:142px}}
+
+/* v12 — تنسيق أخف وأصغر بطلب عمر: أيقونات وكلام أصغر ومساحات أهدى */
+main{padding:104px 12px 150px}
+h2{font-size:21px;margin:6px 2px 12px}
+h3{font-size:16.5px}
+section{border-radius:20px}
+button{font-size:14px}
+input,select{padding:10px 14px;font-size:14px}
+.circle{width:42px;height:42px;min-height:42px}
+.searchcap{height:42px;font-size:13.5px;padding:0 14px}
+.subcap{font-size:12px;padding:4px 12px}
+nav{border-radius:24px;padding:8px 10px 6px}
+.play{width:46px;height:46px;min-height:46px}
+.pbtn{width:36px;height:36px;min-height:36px}
+nav .navrow button{font-size:11px;padding:4px 1px}
+nav .navrow svg{width:20px;height:20px}
+.tiles{gap:9px}
+.tiles button{border-radius:20px;padding:13px 6px 11px;font-size:13.5px}
+.tiles .tic{width:42px;height:42px;border-radius:14px;margin-bottom:7px}
+.tiles svg{width:21px;height:21px}
+.tiles small{font-size:11.5px}
+.chips button{font-size:13px;padding:8px 13px}
+.bookcard{border-radius:20px;padding:11px;gap:11px}
+.bookcover{width:44px;height:58px;font-size:20px}
+.hadith{border-radius:22px;padding:15px}
+.hadith .verse{font-size:20px}
+.sheet{border-radius:24px 24px 0 0;padding:12px 15px 20px}
+.sheet .verse{font-size:20px}
+/* الرئيسية أصغر */
+.homehero{min-height:225px;padding:calc(var(--sat,0px) + 12px) 16px 24px}
+.heroart{max-width:175px}
+.herotext h1{font-size:23px;margin-bottom:11px}
+.hstar{font-size:16px}
+.lastread{font-size:12.5px}
+.lastsura{font-size:28px}
+.lastpage{font-size:14px}
+.continuebtn{margin-top:9px;font-size:14.5px;padding:8px 20px;min-height:38px}
+.bellbtn{width:38px;height:38px}
+.bellbtn svg{width:19px;height:19px}
+.tasmeebanner{gap:9px;margin:11px 12px 0;border-radius:18px;padding:9px 12px}
+.bannerart{width:50px;height:50px}
+.bannertext b{font-size:19px}
+.bannertext small{font-size:12px}
+.bannerchev{width:31px;height:31px;font-size:19px}
+.homecards{gap:9px;padding:10px 12px 2px}
+.homecard{border-radius:18px;padding:10px 6px 8px;min-height:118px}
+.homecard b{font-size:18px}
+.cardart{width:74px;height:58px}
+.homenav button{font-size:11.5px;min-height:44px}
+.homenav button svg{width:20px;height:20px}
+@media (max-width:420px){
+ .homehero{min-height:215px}
+ .herotext h1{font-size:22px}
+ .lastsura{font-size:26px}
+ .bannertext b{font-size:18px}
+ .homecard{min-height:112px}
+ .homecard b{font-size:17px}
+ .cardart{width:68px;height:54px}
+}

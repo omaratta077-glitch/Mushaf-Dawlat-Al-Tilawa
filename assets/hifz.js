@@ -54,22 +54,22 @@ function hifzStyle(){
   let st=document.createElement('style');st.id='hifz-css';
   st.textContent=`
   .hifz{max-width:680px;margin:0 auto}
-  .hifz h2{font-size:24px;margin:4px 2px 14px}
-  .hifz h3{font-size:18px;margin:22px 2px 10px}
-  .hifz .hero{padding:22px;border-radius:26px}
+  .hifz h2{font-size:20px;margin:4px 2px 14px}
+  .hifz h3{font-size:16px;margin:16px 2px 10px}
+  .hifz .hero{padding:16px;border-radius:22px}
   .hifz .hero h2{margin:6px 0}
   .hifz progress{width:100%;height:14px;margin:10px 0 4px}
   .hifz .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:14px}
   .hifz .stat{background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.22);border-radius:18px;padding:10px 6px;text-align:center}
-  .hifz .stat b{display:block;font-size:21px;line-height:1.2}
+  .hifz .stat b{display:block;font-size:18px;line-height:1.2}
   .hifz .stat small{color:inherit;opacity:.85}
   .hifz .field{display:block;margin:0 0 16px;font-weight:bold}
   .hifz .field select,.hifz .field input{display:block;width:100%;margin-top:7px;text-align:right}
-  .hifz .card{padding:18px;border-radius:24px}
+  .hifz .card{padding:14px;border-radius:20px}
   .hifz .versebox{background:var(--tint);border:1px solid var(--line);border-radius:20px;padding:14px 16px;margin:12px 0}
   .hifz .versebox .verse{margin:0}
   .hifz .actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
-  .hifz .actions button,.hifz .grades button{min-height:50px;font-weight:bold}
+  .hifz .actions button,.hifz .grades button{min-height:44px;font-weight:bold}
   .hifz .actions .wide{grid-column:1/-1}
   .hifz .grades{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:10px}
   .hifz .grade-hard{background:#f7e3dc;color:#7c2d12}
