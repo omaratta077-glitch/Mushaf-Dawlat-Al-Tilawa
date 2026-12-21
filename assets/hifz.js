@@ -2,8 +2,9 @@
    تعمل بالكامل على الجهاز دون إنترنت أو مفتاح API.
    تتكيف مواعيد المراجعة مع تقييم المستخدم لكل مقطع (تكرار متباعد). */
 const HIFZ_KEY='hifzPlanV1';
-const hifzToday=()=>new Date().toISOString().slice(0,10);
-const hifzAddDays=(date,days)=>{let d=new Date(date+'T12:00:00');d.setDate(d.getDate()+days);return d.toISOString().slice(0,10)};
+const hifzFmt=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const hifzToday=()=>hifzFmt(new Date());
+const hifzAddDays=(date,days)=>{let[a,b,c]=date.split('-').map(Number);let d=new Date(a,b-1,c);d.setDate(d.getDate()+days);return hifzFmt(d)};
 function hifzState(){return get(HIFZ_KEY,null)}
 function hifzSave(s){set(HIFZ_KEY,s)}
 /* grade: 0=صعب، 1=جيد، 2=ممتاز. ترجع الفاصل التالي بالأيام. */
@@ -44,6 +45,8 @@ function hifzGrade(key,grade){
 }
 function hifzFinishNew(){
   let s=hifzState(),seg=hifzSegment(s);if(!seg)return;
+  if(s.lastNewDate===hifzToday()&&!confirm('أتممت مقطع اليوم بالفعل. إضافة مقطع إضافي اليوم؟'))return;
+  s.lastNewDate=hifzToday();
   let key=s.n+':'+seg.from+'-'+seg.to;
   if(!s.items[key]){s.items[key]={interval:1,due:hifzAddDays(hifzToday(),1),reps:0,lapses:0};s.done=(s.done||0)+(seg.to-seg.from+1)}
   s.cursor=seg.to+1;hifzSave(s);toast('أحسنت، أُضيف المقطع إلى المراجعة غدًا');hifzPlan();
@@ -86,7 +89,7 @@ function hifzCard(key,it){
   let [n,range]=key.split(':'),[from,to]=range.split('-').map(Number);
   return `<section class="card"><small>مراجعة مستحقة · ${Q[n-1].name}</small>
   <h3>الآيات ${ar(from)} إلى ${ar(to)}</h3>
-  <div class="versebox"><div class="verse">${Q[n-1].verses[from-1].text}</div></div>
+  <div class="versebox">${Q[n-1].verses.slice(from-1,to).map(v=>`<div class="verse">${v.text} <small>﴿${ar(v.id)}﴾</small></div>`).join('')}</div>
   <div class="actions"><button class="wide" onclick="read(${n},${from})">افتح في المصحف</button></div>
   <p>كيف كانت مراجعتك؟</p>
   <div class="grades">
@@ -120,7 +123,7 @@ function hifzPlan(){
   ${seg?`<section class="card"><h3>الآيات ${ar(seg.from)} إلى ${ar(seg.to)}</h3>
     <div class="versebox">${Q[s.n-1].verses.slice(seg.from-1,seg.to).map(v=>`<div class="verse">${v.text} <small>﴿${ar(v.id)}﴾</small></div>`).join('')}</div>
     <div class="actions"><button onclick="read(${s.n},${seg.from})">افتح في المصحف</button>
-    <button onclick="correctionOpen()">سمّع وصحّح</button>
+    <button onclick="correctionOpen(${s.n},${seg.from},${seg.to})">سمّع وصحّح</button>
     <button class="primary wide" onclick="hifzFinishNew()">أتممت الحفظ ✓</button></div></section>`
     :'<section class="empty">أتممت حفظ السورة في هذه الخطة 🎉 واصل المراجعة المستحقة أعلاه.</section>'}
   <button class="line reset" onclick="hifzReset()">إعادة ضبط الخطة</button></div>`);
