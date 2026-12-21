@@ -6,3 +6,5 @@ out/
 q_*.zip
 assets/madani/
 assets/zones.js
+*.keystore
+*.apk
