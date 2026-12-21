@@ -81,5 +81,9 @@ if [ "$TASMEE_ENGINE" = 1 ]; then
   [ -d out/apk-extra/META-INF ] && (cd out/apk-extra && zip -q -r ../base.apk META-INF)
 fi
 "$B/zipalign" -f -p 4 out/base.apk out/aligned.apk
-"$B/apksigner" sign --ks "$KEYSTORE" --ks-pass env:STOREPASS --out out/Tilawa.apk out/aligned.apk
+[ -n "${KEYSTORE:-}" ] && [ -f "$KEYSTORE" ] || { echo "release keystore required: set KEYSTORE to your signing keystore" >&2; exit 1; }
+SIGN_ARGS=(sign --ks "$KEYSTORE" --ks-pass env:STOREPASS --out out/Tilawa.apk)
+[ -n "${KEY_ALIAS:-}" ] && SIGN_ARGS+=(--ks-key-alias "$KEY_ALIAS")
+[ -n "${KEYPASS:-}" ] && SIGN_ARGS+=(--key-pass env:KEYPASS)
+"$B/apksigner" "${SIGN_ARGS[@]}" out/aligned.apk
 "$B/apksigner" verify --verbose out/Tilawa.apk
