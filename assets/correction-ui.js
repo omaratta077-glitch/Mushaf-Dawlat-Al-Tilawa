@@ -79,12 +79,15 @@
     pk.style.display = pk.style.display === 'none' ? 'block' : 'none';
   };
   var verseAudio = null;
-  window.correctionPlayVerse = function (verse) {
+  function verseAudioUrl(verse) {
     var pad = function (n) { return ('00' + n).slice(-3); };
+    return 'https://everyayah.com/data/Alafasy_128kbps/' +
+      pad(curSura) + pad(verse || curFrom) + '.mp3';
+  }
+  window.correctionPlayVerse = function (verse) {
     try {
       if (verseAudio && !verseAudio.paused) { verseAudio.pause(); return; }
-      verseAudio = new Audio('https://everyayah.com/data/Alafasy_128kbps/' +
-        pad(curSura) + pad(verse || curFrom) + '.mp3');
+      verseAudio = new Audio(verseAudioUrl(verse));
       verseAudio.play();
     } catch (e) {
       if (window.D && D.listen) D.listen(curSura);
@@ -185,7 +188,9 @@
     el('corrGate').innerHTML = '<b>توقف هنا.</b> ' +
       (kind === 'missing' ? 'نسيت كلمة، والكلمة المطلوبة: ' : 'الكلمة الصحيحة: ') +
       '<span class="gate-word">«' + w + '»</span><br>' +
-      'قلها صحيحة لتكمل، أو اضغط «تكملة» لتجاوزها وتُحسب عليك.';
+      'قلها صحيحة لتكمل، أو اضغط «تكملة» لتجاوزها وتُحسب عليك.' +
+      '<div class="err-audio"><span class="err-audio-label">🎧 اسمع الآية بصوت الشيخ مشاري راشد العفاسي</span>' +
+      '<audio controls preload="none" src="' + verseAudioUrl(expected[blocked].verse) + '"></audio></div>';
     el('corrGateBox').style.display = 'block';
     el('corrStatus').textContent = 'في انتظار الكلمة المطلوبة…';
   }
@@ -215,8 +220,10 @@
       '</div>' +
       (e.fix ? '<p class="err-fix">الصواب: ' + esc(e.fix) + '</p>' : '') +
       '</div>' +
-      '<button class="err-play" aria-label="استمع للآية الصحيحة" ' +
-      'onclick="correctionPlayVerse(' + (e.verse || curFrom) + ')">▶</button></div>';
+      '<div class="err-audio"><span class="err-audio-label">🎧 اسمعها صحيحة بصوت الشيخ مشاري راشد العفاسي · آية ' +
+      arNum(e.verse || curFrom) + '</span>' +
+      '<audio controls preload="none" src="' + verseAudioUrl(e.verse || curFrom) +
+      '"></audio></div></div>';
   }
   function renderErrors(list, emptyText) {
     var box = el('corrErrors'); if (!box) return;
@@ -987,6 +994,40 @@
       '.corr-heard p{margin:8px 0 0;font-size:19px;line-height:1.9;text-align:right}' +
       '.corr-details textarea{width:100%;border:1px solid #e7ddc4;border-radius:14px;' +
       'background:#fdfbf4;padding:12px;font:inherit;margin:10px 0}' +
+
+      '.err-card{flex-wrap:wrap}' +
+      '.err-audio{flex:1 1 100%;background:#f2f8f4;border:1px solid #d8e8de;border-radius:14px;padding:8px 10px;margin-top:4px}' +
+      '.err-audio-label{display:block;font-size:13px;font-weight:bold;color:#064e3b;margin-bottom:5px}' +
+      '.err-audio audio{width:100%;height:38px;display:block}' +
+      /* تصغير شاشة التصحيح */
+      '.corr-hero h2{font-size:25px}' +
+      '.corr-sura-pick{font-size:19px}' +
+      '.corr-range{font-size:14px}' +
+      '.corr-mushaf{width:112px}' +
+      '.corr-mode button{font-size:16px;padding:10px 6px}' +
+      '.corr-main-card{border-radius:22px;padding:15px 14px 14px}' +
+      '.corr-headline{font-size:30px;margin-bottom:6px}' +
+      '.corr-page{font-size:23px;line-height:2}' +
+      '.cw.bar{height:12px}' +
+      '.corr-gate{font-size:15.5px;padding:11px 12px}' +
+      '.gate-word{font-size:25px}' +
+      '#corrMic{width:84px;height:84px;padding:21px}' +
+      '#corrStatus{font-size:16.5px;margin-top:12px}' +
+      '.corr-stats-card{padding:12px 6px;border-radius:20px}' +
+      '.corr-stats .stat b{font-size:23px}' +
+      '.corr-stats .stat span{font-size:13px}' +
+      '.acc-ring{width:54px;height:54px}' +
+      '.acc-ring b{width:44px;height:44px;font-size:15px !important}' +
+      '.corr-errors-title{font-size:20px}' +
+      '.err-card{gap:10px;padding:12px 13px;border-radius:17px}' +
+      '.err-icon{width:42px;height:42px;border-radius:13px;font-size:20px}' +
+      '.err-top b{font-size:16.5px}' +
+      '.err-explain{font-size:14px}' +
+      '.err-word{font-size:18px}' +
+      '.err-fix{font-size:14px}' +
+      '.corr-sec-head h3{font-size:17px}' +
+      '.rule-group-head b{font-size:15px}' +
+      '.rule-group-icon{width:30px;height:30px;font-size:14px}' +
       '.corr-attrib{text-align:center;color:#7d6440;font-size:12px;line-height:1.8;margin:0}' +
       '</style>';
   };
