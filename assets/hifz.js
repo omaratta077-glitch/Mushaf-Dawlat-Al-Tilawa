@@ -48,46 +48,80 @@ function hifzFinishNew(){
   if(!s.items[key]){s.items[key]={interval:1,due:hifzAddDays(hifzToday(),1),reps:0,lapses:0};s.done=(s.done||0)+(seg.to-seg.from+1)}
   s.cursor=seg.to+1;hifzSave(s);toast('أحسنت، أُضيف المقطع إلى المراجعة غدًا');hifzPlan();
 }
+
+function hifzStyle(){
+  if(document.getElementById('hifz-css'))return;
+  let st=document.createElement('style');st.id='hifz-css';
+  st.textContent=`
+  .hifz{max-width:680px;margin:0 auto}
+  .hifz h2{font-size:24px;margin:4px 2px 14px}
+  .hifz h3{font-size:18px;margin:22px 2px 10px}
+  .hifz .hero{padding:22px;border-radius:26px}
+  .hifz .hero h2{margin:6px 0}
+  .hifz progress{width:100%;height:14px;margin:10px 0 4px}
+  .hifz .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:14px}
+  .hifz .stat{background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.22);border-radius:18px;padding:10px 6px;text-align:center}
+  .hifz .stat b{display:block;font-size:21px;line-height:1.2}
+  .hifz .stat small{color:inherit;opacity:.85}
+  .hifz .field{display:block;margin:0 0 16px;font-weight:bold}
+  .hifz .field select,.hifz .field input{display:block;width:100%;margin-top:7px;text-align:right}
+  .hifz .card{padding:18px;border-radius:24px}
+  .hifz .versebox{background:var(--tint);border:1px solid var(--line);border-radius:20px;padding:14px 16px;margin:12px 0}
+  .hifz .versebox .verse{margin:0}
+  .hifz .actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+  .hifz .actions button,.hifz .grades button{min-height:50px;font-weight:bold}
+  .hifz .actions .wide{grid-column:1/-1}
+  .hifz .grades{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:10px}
+  .hifz .grade-hard{background:#f7e3dc;color:#7c2d12}
+  .hifz .grade-good{background:#f6ecd2;color:#6e4a12}
+  .hifz .grade-easy{background:#086258;color:#fff}
+  .hifz .empty{text-align:center;padding:22px}
+  .hifz .reset{width:100%;margin-top:18px}
+  @media(max-width:420px){.hifz .stats{gap:7px}.hifz .stat b{font-size:18px}.hifz .actions{grid-template-columns:1fr}.hifz .grades{gap:7px}}
+  `;
+  document.head.appendChild(st);
+}
+
 function hifzCard(key,it){
   let [n,range]=key.split(':'),[from,to]=range.split('-').map(Number);
-  return `<section><small>مراجعة مستحقة · ${Q[n-1].name}</small>
+  return `<section class="card"><small>مراجعة مستحقة · ${Q[n-1].name}</small>
   <h3>الآيات ${ar(from)} إلى ${ar(to)}</h3>
-  <div class="verse">${Q[n-1].verses[from-1].text}</div>
-  <div class="row"><button onclick="read(${n},${from})">افتح في المصحف</button></div>
+  <div class="versebox"><div class="verse">${Q[n-1].verses[from-1].text}</div></div>
+  <div class="actions"><button class="wide" onclick="read(${n},${from})">افتح في المصحف</button></div>
   <p>كيف كانت مراجعتك؟</p>
-  <div class="row">
-    <button onclick="hifzGrade('${key}',0)">صعب</button>
-    <button onclick="hifzGrade('${key}',1)">جيد</button>
-    <button class="primary" onclick="hifzGrade('${key}',2)">ممتاز</button>
+  <div class="grades">
+    <button class="grade-hard" onclick="hifzGrade('${key}',0)">صعب</button>
+    <button class="grade-good" onclick="hifzGrade('${key}',1)">جيد</button>
+    <button class="grade-easy" onclick="hifzGrade('${key}',2)">ممتاز</button>
   </div></section>`;
 }
 function hifzPlan(){
-  let s=hifzState();
+  hifzStyle();let s=hifzState();
   if(!s){
     let [lastN,lastA]=get('last',[67,1]);
-    view(14,`<h2>خطة الحفظ والمراجعة الذكية</h2>
+    view(14,`<div class="hifz"><h2>خطة الحفظ والمراجعة الذكية</h2>
     <section class="hero"><small>تتكيف معك على جهازك</small><h2>احفظ قليلًا، وراجع في الوقت المناسب</h2>
     <p style="color:#f5d696">نقسم الحفظ إلى مقاطع صغيرة، ونباعد المراجعة كلما ثبت المقطع، ونقرّبها إذا كان صعبًا. دون إنترنت ودون تكلفة.</p></section>
-    <section><label>السورة<select id="hifzSura">${Q.map(x=>`<option value="${x.id}" ${x.id===lastN?'selected':''}>${x.name}</option>`).join('')}</select></label>
-    <label>ابدأ من آية<input id="hifzStart" type="number" min="1" value="${lastA}"></label>
-    <label>آيات جديدة كل يوم<select id="hifzPerDay">${[3,5,7,10].map(d=>`<option value="${d}" ${d===5?'selected':''}>${ar(d)} آيات</option>`).join('')}</select></label>
-    <button class="primary" style="width:100%" onclick="hifzStart()">ابدأ الخطة</button></section>`);
+    <section class="card"><label class="field">السورة<select id="hifzSura">${Q.map(x=>`<option value="${x.id}" ${x.id===lastN?'selected':''}>${x.name}</option>`).join('')}</select></label>
+    <label class="field">ابدأ من آية<input id="hifzStart" type="number" min="1" value="${lastA}"></label>
+    <label class="field">آيات جديدة كل يوم<select id="hifzPerDay">${[3,5,7,10].map(d=>`<option value="${d}" ${d===5?'selected':''}>${ar(d)} آيات</option>`).join('')}</select></label>
+    <button class="primary" style="width:100%;min-height:54px;font-weight:bold" onclick="hifzStart()">ابدأ الخطة</button></section></div>`);
     return;
   }
   let total=Q[s.n-1].verses.length,seg=hifzSegment(s),due=hifzDue(s);
   let pct=Math.round(Math.min(total,s.done||0)/total*100);
-  view(14,`<h2>خطة الحفظ والمراجعة الذكية</h2>
+  view(14,`<div class="hifz"><h2>خطة الحفظ والمراجعة الذكية</h2>
   <section class="hero"><small>سورة ${Q[s.n-1].name}</small><h2>${ar(pct)}٪ من السورة</h2>
-  <progress style="width:100%" max="100" value="${pct}"></progress>
-  <p style="color:#f5d696">حفظت ${ar(s.done||0)} من ${ar(total)} آية · ${ar(s.perDay)} آيات جديدة في اليوم (تتعدل حسب تقييمك)</p></section>
+  <progress max="100" value="${pct}"></progress>
+  <div class="stats"><div class="stat"><b>${ar(s.done||0)}</b><small>آية محفوظة</small></div><div class="stat"><b>${ar(due.length)}</b><small>مراجعة اليوم</small></div><div class="stat"><b>${ar(s.perDay)}</b><small>آيات جديدة يوميًا</small></div></div></section>
   <h3>مراجعة اليوم ${due.length?'('+ar(due.length)+')':''}</h3>
-  ${due.length?due.map(([k,it])=>hifzCard(k,it)).join(''):'<section>لا مراجعة مستحقة اليوم. أحسنت 🌿</section>'}
+  ${due.length?due.map(([k,it])=>hifzCard(k,it)).join(''):'<section class="empty">لا مراجعة مستحقة اليوم. أحسنت 🌿</section>'}
   <h3>الحفظ الجديد</h3>
-  ${seg?`<section><h3>الآيات ${ar(seg.from)} إلى ${ar(seg.to)}</h3>
-    ${Q[s.n-1].verses.slice(seg.from-1,seg.to).map(v=>`<div class="verse">${v.text} <small>﴿${ar(v.id)}﴾</small></div>`).join('')}
-    <div class="row"><button onclick="read(${s.n},${seg.from})">افتح في المصحف</button>
+  ${seg?`<section class="card"><h3>الآيات ${ar(seg.from)} إلى ${ar(seg.to)}</h3>
+    <div class="versebox">${Q[s.n-1].verses.slice(seg.from-1,seg.to).map(v=>`<div class="verse">${v.text} <small>﴿${ar(v.id)}﴾</small></div>`).join('')}</div>
+    <div class="actions"><button onclick="read(${s.n},${seg.from})">افتح في المصحف</button>
     <button onclick="correctionOpen()">سمّع وصحّح</button>
-    <button class="primary" onclick="hifzFinishNew()">أتممت الحفظ ✓</button></div></section>`
-    :'<section>أتممت حفظ السورة في هذه الخطة 🎉 واصل المراجعة المستحقة أعلاه.</section>'}
-  <button class="line" onclick="hifzReset()">إعادة ضبط الخطة</button>`);
+    <button class="primary wide" onclick="hifzFinishNew()">أتممت الحفظ ✓</button></div></section>`
+    :'<section class="empty">أتممت حفظ السورة في هذه الخطة 🎉 واصل المراجعة المستحقة أعلاه.</section>'}
+  <button class="line reset" onclick="hifzReset()">إعادة ضبط الخطة</button></div>`);
 }
