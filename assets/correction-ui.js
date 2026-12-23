@@ -19,6 +19,11 @@
   // توقف فوقه؛ البوابة لوضع التعرف النصي الاحتياطي واليدوي فقط.
   var engineMode = false, engineHeard = false;
   var curSura = 1, curFrom = 1, curTo = 7;
+  // إتمام المقطع يوقف التسجيل تلقائيًا ويحفظ النتيجة؛ فتح الشاشة من جديد
+  // يعرض آخر نتيجة حتى يبدأ تسميع جديد.
+  var finishedSession = false, restoredResult = false;
+  var lastErrors = [], lastStats = null, lastHeardText = '';
+  var RESULT_KEY = 'tasmeeLastResultV1';
 
   function el(id) { return document.getElementById(id); }
   function buildExpected(sura, from, to) {
@@ -217,7 +222,10 @@
       var cur = (blocked === i) || (res && i === res.position && !res.finished && blocked < 0)
         ? ' current' : '';
       var rc = ruleColorAt(i);
-      var hidden = tasmee && st !== 'correct' && st !== 'passed' && st !== 'skipped' &&
+      // بعد الإتمام أو عند عرض النتيجة الأخيرة يظهر النص كاملًا بالتشكيل
+      var showAll = finishedSession || restoredResult || (res && res.finished);
+      var hidden = tasmee && !showAll && st !== 'correct' && st !== 'passed' &&
+        st !== 'skipped' &&
         !(engineMode && (st === 'wrong' || st === 'harakat'));
       if (hidden && blocked !== i) {
         // أشرطة الكلمات الرمادية كما في الصورة
@@ -262,6 +270,13 @@
     'قلقلة': ['#00838f', '#e0f4f6', 'ق'], 'تشكيل': ['#b45309', '#fdf0e0', 'َ'],
     'وقف': ['#455a64', '#e8eef0', '۞'], 'تجاوز': ['#b8860b', '#faf0d7', '↷']
   };
+  function ayahText(verse) {
+    try {
+      if (typeof Q !== 'undefined' && Q[curSura - 1] && verse)
+        return Q[curSura - 1].verses[verse - 1].text;
+    } catch (err) {}
+    return '';
+  }
   function errCard(e) {
     var st = ERR_STYLE[e.category] || ERR_STYLE['كلمة'];
     return '<div class="err-card" aria-label="خطأ ' + esc(e.category) + '">' +
@@ -273,6 +288,8 @@
       '<div class="err-word">«' + esc(e.word) + '»' +
       (e.spoken ? ' <span class="err-spoken">سُمعت: «' + esc(e.spoken) + '»</span>' : '') +
       '</div>' +
+      (ayahText(e.verse) ? '<div class="err-ayah"><small>الآية بالتشكيل: </small>' +
+        esc(ayahText(e.verse)) + '</div>' : '') +
       (e.fix ? '<p class="err-fix">الصواب: ' + esc(e.fix) + '</p>' : '') +
       '</div>' +
       '<div class="err-audio"><span class="err-audio-label">🎧 اسمعها صحيحة بصوت الشيخ مشاري راشد العفاسي · آية ' +
@@ -303,7 +320,8 @@
       el('corrProgressText').textContent = arNum(doneCount || 0) + ' من ' + arNum(total) + ' كلمة';
   }
   // قرين منطوق تقريبي لكل كلمة متوقعة لتصنيف الخطأ وشرحه
-  function spokenPairs(text) {
+  function spokenPairs(text, res) {
+    if (res && res.pairs) return res.pairs;
     var spoken = window.CorrectionCore ? CorrectionCore.tokenize(text) : [];
     var pairs = [], si = 0;
     expected.forEach(function (item, i) {
@@ -335,7 +353,7 @@
   function hasSakin(word) { return /[\u0652\u06e1]/.test(word); }
   function classifyTextErrors(res, text, alerts) {
     var list = [], seen = {};
-    var pairs = spokenPairs(text || '');
+    var pairs = spokenPairs(text || '', res);
     (alerts || []).forEach(function (a) {
       var i = a.wordIndex;
       list.push({ category: a.category || 'حرف', word: expected[i] ? expected[i].word : '',
@@ -402,6 +420,71 @@
     });
     return list;
   }
+  function saveResult() {
+    if (!lastRes || !lastStats || !heardAny) return;
+    try {
+      localStorage.setItem(RESULT_KEY, JSON.stringify({
+        sura: curSura, from: curFrom, to: curTo,
+        states: lastRes.states, position: lastRes.position,
+        finished: !!lastRes.finished, stats: lastStats,
+        errors: lastErrors, heard: lastHeardText, at: Date.now()
+      }));
+    } catch (e) {}
+  }
+  function loadResult() {
+    try { return JSON.parse(localStorage.getItem(RESULT_KEY) || 'null'); }
+    catch (e) { return null; }
+  }
+  function clearSavedResult() {
+    try { localStorage.removeItem(RESULT_KEY); } catch (e) {}
+  }
+  function stopListeningOnly() {
+    if (window.Device && Device.stopTasmee) { try { Device.stopTasmee(); } catch (e) {} }
+    if (window.Device && Device.stopCorrection) { try { Device.stopCorrection(); } catch (e) {} }
+    if (rec && listening) { try { rec.stop(); } catch (e) {} }
+    setLive(false);
+  }
+  function updateNextSeg() {
+    var box = el('corrNextSeg'); if (!box) return;
+    var total = (typeof Q !== 'undefined' && Q[curSura - 1])
+      ? Q[curSura - 1].verses.length : curTo;
+    if (finishedSession && curTo < total) {
+      box.style.display = 'block';
+      el('corrNextSegBtn').textContent = 'المقطع التالي: الآيات ' +
+        arNum(curTo + 1) + ' إلى ' + arNum(Math.min(total, curTo + 10)) + ' ←';
+    } else box.style.display = 'none';
+  }
+  // انتهى المقطع المحدد: أوقف التسجيل من نفسك واحفظ النتيجة كما هي
+  function finishSession() {
+    if (finishedSession) return;
+    finishedSession = true;
+    stopListeningOnly();
+    saveResult();
+    updateNextSeg();
+  }
+  function restoreResult(saved) {
+    if (!saved || !saved.states || saved.states.length !== expected.length) return false;
+    restoredResult = true;
+    finishedSession = !!saved.finished;
+    heardAny = true;
+    lastRes = { states: saved.states, position: saved.position || 0,
+      correct: saved.stats.correct, wrong: saved.stats.wrong,
+      missing: saved.stats.missing, harakat: saved.stats.harakat || 0,
+      finished: !!saved.finished };
+    lastErrors = saved.errors || []; lastStats = saved.stats;
+    lastHeardText = saved.heard || '';
+    render(lastRes);
+    renderErrors(lastErrors, 'لا أخطاء في نتيجتك الأخيرة. أحسنت 🌿');
+    renderStats(saved.stats.correct,
+      saved.stats.wrong + (saved.stats.harakat || 0),
+      saved.stats.missing + (saved.stats.passed || 0), saved.stats.acc,
+      Math.min(expected.length, saved.position || 0));
+    el('corrHeard').textContent = lastHeardText || '—';
+    el('corrStatus').textContent = 'نتيجتك الأخيرة في هذا المقطع (الدقة ' +
+      saved.stats.acc + '٪). اضغط الميكروفون لبدء تسميع جديد.';
+    updateNextSeg();
+    return true;
+  }
   function display(res, text) {
     lastRes = res;
     render(res);
@@ -414,8 +497,12 @@
           return r.name + ' عند «' + r.word + '»'; }).join(' · ')
       : '';
     var tjAlerts = [];
-    if (text && window.TajweedCore) {
-      tjAlerts = TajweedCore.checkSpoken(expected, text,
+    // بعد رجوع وإعادة، أحكام التجويد تُفحص على المحاولة الأخيرة فقط
+    var effText = text;
+    if (text && res.attemptStart && window.CorrectionCore)
+      effText = CorrectionCore.tokenize(text).slice(res.attemptStart).join(' ');
+    if (effText && window.TajweedCore) {
+      tjAlerts = TajweedCore.checkSpoken(expected, effText,
         { ended: !listening, position: res.position }).alerts;
     }
     if (el('corrTajweed')) el('corrTajweed').innerHTML = '';
@@ -443,17 +530,38 @@
       : '';
     renderStats(correct, res.wrong, res.missing + passedCount, acc,
       Math.min(expected.length, res.position));
-    if (res.finished && blocked < 0)
-      el('corrStatus').textContent = 'أتممت المقطع. الدقة ' + acc + '٪';
+    lastErrors = errList; lastHeardText = text || lastHeardText;
+    lastStats = { correct: correct, wrong: res.wrong, missing: res.missing,
+      harakat: 0, passed: passedCount, acc: acc };
+    if (res.finished && blocked < 0) {
+      el('corrStatus').textContent = 'أتممت المقطع، وتوقف التسجيل. الدقة ' + acc +
+        '٪. النتيجة محفوظة هنا حتى تبدأ تسميعًا جديدًا.';
+      finishSession();
+    }
   }
   // segment: نص جديد من التعرف؛ isFinal=false للنتيجة الجزئية أثناء الكلام
   function evaluate(segment, isFinal) {
+    if (finishedSession) return; // نتائج متأخرة بعد الإتمام لا تغيّر النتيجة
     if (segment && segment.trim()) heardAny = true;
     if (isFinal) pendingFinal = (pendingFinal + ' ' + segment).trim();
     var tail = isFinal ? pendingFinal : (pendingFinal + ' ' + segment).trim();
     el('corrHeard').textContent = (accepted + ' ' + tail).trim() || '— لم يصل نص بعد —';
     if (tasmee && blocked >= 0) {
       if (!isFinal) { display(CorrectionCore.align(expected, accepted), accepted); return; }
+      // رجع يعيد من أول الآية (أو قبلها) بدل الكلمة المطلوبة وحدها:
+      // هذا رجوع كالمسمّع البشري، نرجع معه ولا نحسب التكرار خطأ.
+      var rBack = CorrectionCore.detectRestart
+        ? CorrectionCore.detectRestart(expected, blocked, pendingFinal) : -1;
+      if (rBack >= 0 && rBack < blocked) {
+        var seg = pendingFinal; pendingFinal = '';
+        Object.keys(passed).forEach(function (k) { if (+k >= rBack) delete passed[k]; });
+        accepted = canonicalPrefix(rBack);
+        blocked = -1; attempts = 0; hideGate();
+        el('corrStatus').textContent =
+          'لاحظت رجوعك وإعادتك، أكمل من حيث رجعت — التكرار لا يُحسب خطأ.';
+        evaluate(seg, true);
+        return;
+      }
       if (CorrectionCore.checkRetry(expected, blocked, pendingFinal)) {
         accepted = (accepted + ' ' + pendingFinal).trim();
         pendingFinal = ''; blocked = -1; attempts = 0; hideGate();
@@ -483,6 +591,9 @@
       accepted = full; pendingFinal = '';
     }
     display(res, full);
+    if (res.restarts > 0 && !res.finished)
+      el('corrStatus').textContent =
+        'لاحظت رجوعك وإعادتك، أكمل من حيث رجعت — التكرار لا يُحسب خطأ.';
   }
   window.correctionPass = function () { // «تكملة»: تجاوز الكلمة وتُحسب على القارئ
     if (blocked < 0) return;
@@ -533,7 +644,9 @@
   function resetAll() {
     if (engineMode) { stopEngine(); setLive(false); } // جلسة جديدة تحتاج بدءًا جديدًا
     accepted = ''; pendingFinal = ''; blocked = -1; passed = {}; attempts = 0;
-    heardAny = false;
+    heardAny = false; finishedSession = false; restoredResult = false;
+    lastRes = null; lastErrors = []; lastStats = null; lastHeardText = '';
+    if (el('corrNextSeg')) el('corrNextSeg').style.display = 'none';
     el('corrHeard').textContent = '— لم يصل نص بعد —'; el('corrResult').textContent = '';
     if (el('corrNext')) el('corrNext').textContent = '';
     if (el('corrTajweed')) el('corrTajweed').innerHTML = '';
@@ -556,9 +669,15 @@
     window.correctionApply();
   };
   window.correctionApply = function () {
-    var sura = parseInt(el('corrSura').value, 10) || 1;
-    var from = parseInt(el('corrFrom').value, 10) || 1;
-    var to = parseInt(el('corrTo').value, 10) || from;
+    // التسميع يشمل السور كلها (١–١١٤) وأي مدى آيات؛ المقطع الواحد حتى
+    // ١٠ آيات لحدّ المحرك، ثم «المقطع التالي» يكمل من حيث وقفت.
+    var sura = Math.max(1, Math.min(114, parseInt(el('corrSura').value, 10) || 1));
+    var total = (typeof Q !== 'undefined' && Q[sura - 1])
+      ? Q[sura - 1].verses.length : 1;
+    var from = Math.max(1, Math.min(total, parseInt(el('corrFrom').value, 10) || 1));
+    var to = Math.max(from, Math.min(total, from + 9,
+      parseInt(el('corrTo').value, 10) || from));
+    el('corrSura').value = sura; el('corrFrom').value = from; el('corrTo').value = to;
     curSura = sura; curFrom = from; curTo = to;
     expected = buildExpected(sura, from, to);
     if (expected.length) { // حدود فعلية بعد قصّ buildExpected لنهاية السورة/١٠ آيات
@@ -569,12 +688,26 @@
     resetAll();
     renderRules();
   };
+  window.correctionNextSegment = function () {
+    var total = (typeof Q !== 'undefined' && Q[curSura - 1])
+      ? Q[curSura - 1].verses.length : curTo;
+    if (curTo >= total) {
+      el('corrStatus').textContent = 'وصلت لآخر السورة. أحسنت 🌿';
+      return;
+    }
+    clearSavedResult();
+    el('corrFrom').value = curTo + 1;
+    el('corrTo').value = Math.min(total, curTo + 10);
+    window.correctionApply();
+    el('corrStatus').textContent = 'المقطع التالي جاهز. اضغط الميكروفون وأكمل.';
+  };
   window.correctionManual = function () {
     if (engineMode) { stopEngine(); setLive(false); }
+    if (finishedSession || restoredResult) { clearSavedResult(); resetAll(); }
     evaluate(el('corrManual').value, true);
     el('corrManual').value = '';
   };
-  window.correctionReset = resetAll;
+  window.correctionReset = function () { clearSavedResult(); resetAll(); };
   function setLive(on) {
     listening = on;
     var b = el('corrMic'); if (b) b.classList.toggle('live', on);
@@ -679,11 +812,16 @@
         ' · الدقة ' + acc + '٪'
       : '';
     renderStats(correct, wrong + harakat, 0, acc, done);
+    lastErrors = engineErrors;
+    lastHeardText = heard.join(' ') || lastHeardText;
+    lastStats = { correct: correct, wrong: wrong, missing: 0,
+      harakat: harakat, passed: 0, acc: acc };
     el('corrStatus').textContent = complete
-      ? 'أتممت المقطع. الدقة ' + acc + '٪'
+      ? 'أتممت المقطع، وتوقف التسجيل. الدقة ' + acc +
+        '٪. النتيجة محفوظة هنا حتى تبدأ تسميعًا جديدًا.'
       : (listening ? 'محرك التسميع يستمع… اقرأ من حفظك.'
         : 'توقف الاستماع. النتيجة أعلاه، واضغط الميكروفون للمتابعة.');
-    if (complete) { setLive(false); engineMode = false; }
+    if (complete) { setLive(false); engineMode = false; finishSession(); }
   }
   window.correctionTasmeeProgress = function (json, currentAyah, complete) {
     if (!el('corrPage') || !engineMode) return;
@@ -718,7 +856,7 @@
   };
   window.correctionNativeError = function (message) {
     setLive(false);
-    if (!el('corrStatus')) return;
+    if (!el('corrStatus') || finishedSession) return;
     // خطأ بعد وصول نتائج (مهلة/إنهاء) لا يلغي نتيجة ناجحة ولا يظهر كتعذّر
     el('corrStatus').textContent = heardAny
       ? 'توقف الاستماع. النتيجة أعلاه، واضغط الميكروفون للمتابعة.'
@@ -726,9 +864,13 @@
   };
   window.correctionNativeEnd = function () {
     setLive(false);
-    if (el('corrStatus')) el('corrStatus').textContent = 'توقف الاستماع. اضغط الميكروفون للمتابعة.';
+    if (finishedSession) return;
+    saveResult();
+    if (el('corrStatus')) el('corrStatus').textContent =
+      'توقف الاستماع. النتيجة محفوظة، واضغط الميكروفون للمتابعة.';
   };
   window.correctionStop = function () {
+    saveResult(); // مغادرة الشاشة لا تضيّع النتيجة
     if (engineMode) stopEngine();
     if (window.Device && Device.stopCorrection) { try { Device.stopCorrection(); } catch (e) {} }
     if (rec && listening) { try { rec.stop(); } catch (e) {} }
@@ -766,14 +908,21 @@
   }
   window.correctionOpen = function (sura, from, to) {
     view(7, window.correctionView());
+    var saved = loadResult();
     if (sura && from) {
-      curSura = Math.max(1, Math.min(114, sura));
-      curFrom = Math.max(1, from);
-      curTo = Math.max(curFrom, Math.min(to || from, curFrom + 9));
-      if (el('corrSura')) el('corrSura').value = curSura;
-      if (el('corrFrom')) el('corrFrom').value = curFrom;
-      if (el('corrTo')) el('corrTo').value = curTo;
-      syncHeader(); resetAll();
+      el('corrSura').value = Math.max(1, Math.min(114, sura));
+      el('corrFrom').value = Math.max(1, from);
+      el('corrTo').value = Math.max(from, to || from);
+      window.correctionApply();
+      if (saved && saved.sura === curSura && saved.from === curFrom &&
+          saved.to === curTo) restoreResult(saved);
+    } else if (saved && saved.sura) {
+      // إعادة الفتح: آخر نتيجة كما تركها حتى يبدأ تسميعًا جديدًا
+      el('corrSura').value = saved.sura;
+      el('corrFrom').value = saved.from;
+      el('corrTo').value = saved.to;
+      window.correctionApply();
+      if (!restoreResult(saved)) window.correctionSelect('fatiha');
     } else {
       window.correctionSelect('fatiha');
     }
@@ -784,10 +933,14 @@
         // إيقاف المحرك يبقي engineMode لقبول حكمه النهائي على آخر مقطع صوتي
         if (engineMode && Device.stopTasmee) { try { Device.stopTasmee(); } catch (e) {} }
         else if (Device.stopCorrection) Device.stopCorrection();
-        setLive(false);
-        el('corrStatus').textContent = 'توقف الاستماع. اضغط الميكروفون للمتابعة.'; return;
+        setLive(false); saveResult();
+        el('corrStatus').textContent =
+          'توقف الاستماع. النتيجة محفوظة، واضغط الميكروفون للمتابعة.'; return;
       }
-      if (lastRes && lastRes.finished) resetAll(); // مقطع مكتمل: بدء جديد من أوله
+      if (finishedSession || restoredResult ||
+          (lastRes && lastRes.finished)) {
+        clearSavedResult(); resetAll(); // بدء جديد يمحو النتيجة المعروضة
+      }
       setLive(true);
       if (tryStartEngine()) {
         el('corrStatus').textContent =
@@ -810,7 +963,8 @@
         'التعرف الصوتي غير متاح في هذه البيئة. جرّب التجربة اليدوية.';
       return;
     }
-    if (listening) { rec.stop(); return; }
+    if (listening) { rec.stop(); saveResult(); return; }
+    if (finishedSession || restoredResult) { clearSavedResult(); resetAll(); }
     rec = new SR(); rec.lang = 'ar-SA'; rec.continuous = true; rec.interimResults = true;
     rec.onresult = function (e) {
       for (var i = e.resultIndex; i < e.results.length; i++) {
@@ -827,7 +981,10 @@
     };
     rec.onend = function () {
       listening = false; el('corrMic').classList.remove('live');
-      el('corrStatus').textContent = 'توقف الاستماع. اضغط الميكروفون للمتابعة.';
+      if (finishedSession) return;
+      saveResult();
+      el('corrStatus').textContent =
+        'توقف الاستماع. النتيجة محفوظة، واضغط الميكروفون للمتابعة.';
     };
     try {
       rec.start(); listening = true; el('corrMic').classList.add('live');
@@ -873,6 +1030,9 @@
       '<label>من<input id="corrFrom" type="number" min="1" value="1"></label>' +
       '<label>إلى<input id="corrTo" type="number" min="1" value="7"></label>' +
       '<button class="corr-apply" onclick="correctionApply()">تطبيق</button></div>' +
+      '<p class="corr-note">التسميع يشمل السور كلها (١–١١٤). المقطع الواحد حتى ' +
+      '١٠ آيات، وبعد إتمامه يوقف التسجيل وحده وتظهر «المقطع التالي» للإكمال. ' +
+      'وإن رجعت تعيد من أول آية أو وسطها فالتكرار لا يُحسب خطأ.</p>' +
       '<button id="corrToggle" class="corr-toggle" onclick="correctionToggleText()">' +
       (tasmee ? 'إظهار النص' : 'إخفاء النص (تسميع)') + '</button></section>' +
 
@@ -899,6 +1059,9 @@
       '<path d="M12 17.5 L12 21 M8.5 21 L15.5 21" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg></button>' +
       waves + '</div>' +
       '<p id="corrStatus" class="center">اضغط الميكروفون وابدأ القراءة</p>' +
+      '<div id="corrNextSeg" style="display:none;margin-top:10px">' +
+      '<button id="corrNextSegBtn" class="corr-apply" style="width:100%" ' +
+      'onclick="correctionNextSegment()">المقطع التالي ←</button></div>' +
       '<p id="corrTimer" class="corr-timer">00:00</p>' +
       '<div class="corr-progress" hidden><div id="corrProgressFill"></div></div>' +
       '<p id="corrProgressText" hidden>٠ من ٠ كلمة</p>' +
@@ -1023,6 +1186,8 @@
       '.verse-tag{background:#eef6f1;color:#064e3b;border-radius:999px;padding:0 10px;font-size:12.5px;font-weight:bold}' +
       '.err-explain{margin:2px 0;color:#7a7a72;font-size:15.5px;line-height:1.7}' +
       '.err-word{font-size:21px;line-height:1.7;color:#064e3b}' +
+      '.err-ayah{font-size:20px;line-height:1.95;color:#064e3b;background:#f2f8f4;border-radius:12px;padding:6px 10px;margin:4px 0}' +
+      '.err-ayah small{font-size:12.5px;color:#7d6440}' +
       '.err-spoken{font-size:15px;color:#c62828}' +
       '.err-fix{margin:2px 0;color:#15803d;font-weight:bold;font-size:15px;line-height:1.75}' +
       '.err-play{flex:none;width:52px;height:52px;border-radius:50%;border:0;color:#fff;font-size:19px;' +

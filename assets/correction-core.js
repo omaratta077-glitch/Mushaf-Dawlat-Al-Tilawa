@@ -24,7 +24,7 @@
   }
   // بدائل رسم/قراءة شائعة في التعرف الصوتي لا تُعد خطأ تلاوة
   const VARIANTS = [
-    ['ملك', 'مالك'], ['الصراط', 'السراط'], ['صراط', 'سراط'],
+    ['ملك', 'مالك'], ['صرط', 'صراط', 'الصراط', 'سراط', 'السراط'],
     ['الضالين', 'الظالين'], ['الرحمن', 'الرحمان'],
     ['الذين', 'اللذين'], ['اهدنا', 'اهدينا'],
     ['ذلك', 'ذالك'], ['هذا', 'هاذا'], ['هذه', 'هاذه']
@@ -103,12 +103,39 @@
         Math.abs(spoken.length - expected.length) <= 1) return true;
     return false;
   }
+  // كشف الرجوع والإعادة كالمسمّع البشري: القارئ تعثّر فرجع يعيد من أول آية
+  // (أو من وسطها). إن طابقت الكلمات المنطوقة عند s تسلسلًا يبدأ عند r قبل
+  // الموضع الحالي e، فهذا رجوع لا أخطاء: نرجع بالموضع إلى r ونبدأ المحاولة
+  // من هناك. نشترط تسلسلًا واضحًا (٣ كلمات، أو كلمتين من أول آية وما زال
+  // الكلام جاريًا) حتى لا يُفسَّر تشابه عابر على أنه رجوع.
+  function restartRun(expected, spoken, s, r) {
+    let run = 0;
+    while (s + run < spoken.length && r + run < expected.length &&
+        wordsMatch(spoken[s + run], normalizeWord(expected[r + run].word))) run++;
+    return run;
+  }
+  function findRestart(expected, spoken, s, e) {
+    let best = -1, bestRun = 0;
+    for (let r = 0; r < e; r++) {
+      const ayahStart = r === 0 || expected[r].verse !== expected[r - 1].verse;
+      const run = restartRun(expected, spoken, s, r);
+      const enough = run >= 3 || (run >= 2 && ayahStart);
+      // نفضّل أطول تسلسل، وعند التساوي بداية الآية ثم الموضع الأبكر
+      if (enough && (run > bestRun ||
+          (run === bestRun && ayahStart && best >= 0 &&
+           !(best === 0 || expected[best].verse !== expected[best - 1].verse)))) {
+        best = r; bestRun = run;
+      }
+    }
+    return best;
+  }
   // expected: [{word, verse}]  spokenText: نص التعرف الصوتي
   // يعيد حالة كل كلمة: correct | wrong | missing | pending + النتيجة
   function align(expected, spokenText) {
     const spoken = tokenize(spokenText);
     const states = expected.map(() => 'pending');
-    let e = 0, s = 0, extra = 0;
+    const pairs = expected.map(() => null); // الكلمة المنطوقة المقابلة في المحاولة الأخيرة
+    let e = 0, s = 0, extra = 0, restarts = 0, attemptStart = 0;
     // البسملة في البداية اختيارية في المطابقة: إن بدأ التعرف من بعدها
     // (بدأ الاستماع متأخرًا) لا تُحسب كلماتها ناقصة
     const BASMALA = ['بسم', 'الله', 'الرحمن', 'الرحيم'];
@@ -138,25 +165,41 @@
           }
         }
         if (mq) {
-          states[e] = 'correct'; e++; s += mq.n;
+          states[e] = 'correct'; pairs[e] = spoken[s]; e++; s += mq.n;
           if (mq.carry) spoken.splice(s, 0, mq.carry);
           continue;
         }
       }
-      if (wordsMatch(spoken[s], cur)) { states[e] = 'correct'; e++; s++; continue; }
+      if (wordsMatch(spoken[s], cur)) { states[e] = 'correct'; pairs[e] = spoken[s]; e++; s++; continue; }
       // كلمتان متوقعتان ملتصقتان في كلمة منطوقة واحدة: ذلكالكتاب
       if (nextNorm && spoken[s].length > cur.length && spoken[s].startsWith(cur) &&
           wordsMatch(spoken[s].slice(cur.length), nextNorm)) {
-        states[e] = 'correct'; states[e + 1] = 'correct'; e += 2; s++; continue;
+        states[e] = 'correct'; states[e + 1] = 'correct'; pairs[e] = spoken[s]; pairs[e + 1] = spoken[s]; e += 2; s++; continue;
       }
       // تخطي كلمة أو أكثر (حتى نهاية آية): ابحث للأمام
       let found = -1;
       for (let k = e + 1; k < Math.min(expected.length, e + 12); k++) {
         if (wordsMatch(spoken[s], normalizeWord(expected[k].word))) { found = k; break; }
       }
+      // رجوع وإعادة: التسلسل المنطوق يطابق موضعًا سابقًا أطول مما يطابق
+      // الأمام، فهو رجوع مقصود. نمحو أحكام المحاولة السابقة من موضع الرجوع
+      // (بما فيها ما نُسي أو أُخطئ فيه قبل الرجوع) ونكمل من هناك، فلا تُحسب
+      // الكلمات المكررة أخطاء. التقدم للأمام يفوز عند التعادل.
+      const rBack = e > 0 ? findRestart(expected, spoken, s, e) : -1;
+      if (rBack >= 0) {
+        const runBack = restartRun(expected, spoken, s, rBack);
+        const runFwd = found > e ? restartRun(expected, spoken, s, found) : 0;
+        if (runBack > runFwd) {
+          for (let k = rBack; k < expected.length; k++) {
+            states[k] = 'pending'; pairs[k] = null;
+          }
+          e = rBack; restarts++; attemptStart = s;
+          continue;
+        }
+      }
       if (found > e) {
-        for (let k = e; k < found; k++) states[k] = 'missing';
-        states[found] = 'correct'; e = found + 1; s++; continue;
+        for (let k = e; k < found; k++) { states[k] = 'missing'; pairs[k] = null; }
+        states[found] = 'correct'; pairs[found] = spoken[s]; e = found + 1; s++; continue;
       }
       // كلمة زائدة من القارئ لا تقابل شيئًا: تجاهلها إن طابقت التالية
       if (s + 1 < spoken.length && wordsMatch(spoken[s + 1], cur)) { extra++; s++; continue; }
@@ -165,14 +208,14 @@
         if (!isLetterNameToken(spoken[s + k - 1])) break;
         if (wordsMatch(spoken[s + k], cur)) { extra += k; s += k; continue main; }
       }
-      states[e] = 'wrong'; e++; s++;
+      states[e] = 'wrong'; pairs[e] = spoken[s]; e++; s++;
     }
     const done = states.filter(x => x !== 'pending' && x !== 'skipped');
     const correct = states.filter(x => x === 'correct').length;
     const wrong = states.filter(x => x === 'wrong').length;
     const missing = states.filter(x => x === 'missing').length;
     return {
-      states, position: e, extra,
+      states, pairs, restarts, attemptStart, position: e, extra,
       correct, wrong, missing,
       errors: wrong + missing,
       accuracy: done.length ? Math.round(100 * correct / done.length) : 100,
@@ -192,7 +235,17 @@
     const r = align(expected.slice(index), spokenText);
     return r.states[0] === 'correct';
   }
-  const api = { normalizeWord, tokenize, wordsMatch, align, gateIndex, checkRetry };
+  // هل النص المنطوق رجوعٌ إلى موضع سابق قبل index؟ يعيد موضع الرجوع أو -1.
+  // تستخدمه الواجهة حين يكون القارئ متوقفًا عند كلمة منسية فيرجع يعيد من
+  // أول الآية بدل نطق الكلمة المطلوبة وحدها.
+  function detectRestart(expected, index, spokenText) {
+    if (!expected || index <= 0) return -1;
+    const spoken = tokenize(spokenText);
+    if (spoken.length < 2) return -1;
+    return findRestart(expected, spoken, 0, Math.min(index, expected.length));
+  }
+  const api = { normalizeWord, tokenize, wordsMatch, align, gateIndex, checkRetry,
+    detectRestart };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.CorrectionCore = api;
 })(typeof window !== 'undefined' ? window : globalThis);
