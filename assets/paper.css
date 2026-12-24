@@ -528,3 +528,15 @@ nav .navrow svg{width:20px;height:20px}
  .homecard b{font-size:17px}
  .cardart{width:68px;height:54px}
 }
+
+/* v13 — شريط سفلي متحرك فيه التسميع: مقبض للسحب لأعلى/لأسفل والطي،
+   فلا يغطي محتوى التسميع. الرفع بمتغير --nav-lift من reader.js. */
+body:not(.reading) nav{transform:translateY(calc(-1 * var(--nav-lift,0px)))}
+@media (min-width:760px){body:not(.reading) nav{transform:translate(-50%,calc(-1 * var(--nav-lift,0px)))}}
+.navhandle{display:flex;align-items:center;justify-content:center;height:20px;margin:-4px -6px 0;cursor:grab;touch-action:none;-webkit-tap-highlight-color:transparent}
+.navhandle i{display:block;width:52px;height:5px;border-radius:99px;background:#cbb27a}
+body.dark .navhandle i{background:#8a6d2f}
+nav.navcollapsed .homenav{display:none}
+nav.navcollapsed{padding-top:2px;padding-bottom:calc(var(--sab,0px) + 2px)}
+.homenav button{font-size:11px;min-height:42px;padding:4px 0}
+.homenav button svg{width:19px;height:19px}
