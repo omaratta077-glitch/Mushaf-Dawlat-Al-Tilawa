@@ -16,6 +16,14 @@ public class Main extends Activity {
  WebView web; MediaPlayer player; boolean ready; String chosen;
  int insetTop,insetBottom; // منطقتا أمان شريطي الحالة والتنقل بالبكسل
  SpeechRecognizer recognizer; boolean wantCorrection;
+ // إعادة الاستماع بعد السكوت بلا حدّ للمحاولات، بتأخير متدرج
+ // ٧٠٠ms يتضاعف حتى ٣ ثوانٍ، ويعود للبداية عند أي كلام/نتيجة.
+ // لا يقف الاستماع إلا بإيقاف القارئ أو إتمام المقطع أو مغادرة
+ // الشاشة أو رفض إذن الميكروفون/غياب الخدمة.
+ Handler restartHandler=new Handler(Looper.getMainLooper());
+ Runnable restartRunnable; int restartTries;
+ boolean notifAsked; // طلب إذن الإشعارات مرة واحدة في عمر العملية
+ BroadcastReceiver tasmeeStopReceiver;
  // محرك التسميع Golden-Quran/tasmee-engine (اختياري وقت البناء): يُستدعى بالانعكاس
  // حتى يبقى التطبيق قابلًا للبناء والعمل بدونه، فيرجع لتعرف SpeechRecognizer أعلاه.
  Object tasmeeChecker; boolean wantTasmee;
@@ -38,6 +46,51 @@ public class Main extends Activity {
    public void onPageFinished(WebView v,String url){applyInsets();}
   });
   web.addJavascriptInterface(new Bridge(),"Device");web.loadUrl("file:///android_asset/index.html");
+  // زر «إيقاف» في إشعار خدمة التسميع الخلفية
+  tasmeeStopReceiver=new BroadcastReceiver(){
+   public void onReceive(Context c,Intent i){
+    wantCorrection=false;cancelRestart();
+    if(recognizer!=null)recognizer.cancel();
+    stopTasmeeChecker();
+    js("correctionStopFromNotification()");
+   }};
+  IntentFilter f=new IntentFilter(TasmeeService.BROADCAST_STOP);
+  if(Build.VERSION.SDK_INT>=33)
+   registerReceiver(tasmeeStopReceiver,f,Context.RECEIVER_NOT_EXPORTED);
+  else registerReceiver(tasmeeStopReceiver,f);
+ }
+ // لا onPause يجمّد WebView: جلسة التسميع تكمل في الخلفية مع
+ // الخدمة الأمامية، ومؤقّتات JS والجسر يبقيان يعملان. عند العودة
+ // نستأنف صراحة تحسبًا لأي تجميد من النظام.
+ protected void onResume(){
+  super.onResume();
+  if(web!=null){web.onResume();web.resumeTimers();}
+ }
+ // بدء خدمة الخلفية من المقدمة عند بدء الاستماع فعليًا (بعد منح
+ // إذن الميكروفون، شرط نوع microphone). فشل البدء — كأن تكون
+ // إعادة محاولة أثناء الخلفية ورفضها النظام — لا يوقف التسميع؛
+ // يكمل الاستماع دون خدمة حتى العودة للمقدمة.
+ void startTasmeeService(){
+  if(Build.VERSION.SDK_INT>=33&&!notifAsked
+     &&checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=0){
+   notifAsked=true;
+   // رفض إذن الإشعارات لا يعطّل التسميع؛ قد يخفي النظام الإشعار
+   // فقط وتبقى الخدمة عاملة.
+   try{requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},8);}
+   catch(Exception ignored){}
+  }
+  try{
+   Intent i=new Intent(this,TasmeeService.class);
+   if(Build.VERSION.SDK_INT>=26)startForegroundService(i);
+   else startService(i);
+  }catch(Exception ignored){}
+ }
+ void stopTasmeeService(){
+  try{stopService(new Intent(this,TasmeeService.class));}
+  catch(Exception ignored){}
+ }
+ void cancelRestart(){
+  if(restartRunnable!=null){restartHandler.removeCallbacks(restartRunnable);restartRunnable=null;}
  }
  void applyInsets(){
   float d=getResources().getDisplayMetrics().density;
@@ -70,8 +123,14 @@ public class Main extends Activity {
    beginCorrection();
   });}
   @JavascriptInterface public void stopCorrection(){runOnUiThread(()->{
-   wantCorrection=false;
+   wantCorrection=false;cancelRestart();
    if(recognizer!=null)recognizer.cancel();
+   Main.this.stopTasmeeService();
+  });}
+  // إيقاف خدمة الخلفية وحدها (نهاية جلسة من الواجهة: خطأ إذن/غياب
+  // خدمة، إتمام، مغادرة) دون لمس التعرف.
+  @JavascriptInterface public void stopTasmeeService(){runOnUiThread(()->{
+   Main.this.stopTasmeeService();
   });}
   // محرك التسميع: الواجهة تفضّله إن توفرت مكتبته ونموذجه في APK، وإلا ترجع لما فوق.
   @JavascriptInterface public boolean tasmeeAvailable(){return tasmeePresent();}
@@ -98,7 +157,9 @@ public class Main extends Activity {
    });
    return true;
   }
-  @JavascriptInterface public void stopTasmee(){runOnUiThread(()->stopTasmeeChecker());}
+  @JavascriptInterface public void stopTasmee(){runOnUiThread(()->{
+   stopTasmeeChecker();Main.this.stopTasmeeService();
+  });}
   @JavascriptInterface public void share(String text){runOnUiThread(()->startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,text),"مشاركة الآية")));}
   @JavascriptInterface public void copy(String text){((android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(android.content.ClipData.newPlainText("آية",text));msg("تم النسخ");}
   @JavascriptInterface public boolean saved(int n){return local(n).exists();}
@@ -133,36 +194,53 @@ public class Main extends Activity {
   }
  }
 
- void correctionError(String m){wantCorrection=false;js("correctionNativeError("+JSONObject.quote(m)+")");}
+ void correctionError(String m){
+  wantCorrection=false;cancelRestart();
+  // خطأ عابر (شبكة/خادم) تعيد الواجهة المحاولة بعده بلا حدّ، فتبقى
+  // خدمة الخلفية عاملة عبر الفجوة؛ الإذن المرفوض وغياب الخدمة
+  // وحدهما ينهيان الجلسة والخدمة.
+  if(m.contains("إذن الميكروفون")||m.contains("غير متاحة")||m.contains("غير متاح"))
+   stopTasmeeService();
+  js("correctionNativeError("+JSONObject.quote(m)+")");
+ }
  void beginCorrection(){
   if(!SpeechRecognizer.isRecognitionAvailable(this)){
    correctionError("خدمة التعرف الصوتي غير متاحة على هذا الجهاز. جرّب التجربة اليدوية.");return;}
   wantCorrection=true;
+  startTasmeeService(); // الخلفية: خدمة ميكروفون أمامية طوال الجلسة
   if(recognizer==null){
    recognizer=SpeechRecognizer.createSpeechRecognizer(this);
    recognizer.setRecognitionListener(new RecognitionListener(){
-    public void onReadyForSpeech(Bundle p){js("correctionNativeReady()");}
-    public void onBeginningOfSpeech(){}
+    public void onReadyForSpeech(Bundle p){restartTries=0;js("correctionNativeReady()");}
+    public void onBeginningOfSpeech(){restartTries=0;}
     public void onRmsChanged(float v){}
     public void onBufferReceived(byte[] b){}
     public void onEndOfSpeech(){}
     public void onEvent(int t,Bundle p){}
     public void onPartialResults(Bundle r){
+     restartTries=0;
      ArrayList<String> a=r.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
      if(a!=null&&!a.isEmpty())js("correctionNativeResult("+JSONObject.quote(a.get(0))+",false)");}
     public void onResults(Bundle r){
+     restartTries=0;
      ArrayList<String> a=r.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
      if(a!=null&&!a.isEmpty())js("correctionNativeResult("+JSONObject.quote(a.get(0))+",true)");
      restartCorrection();}
     public void onError(int e){
+     // سكوت مهما طال أو انقطاع عابر: أعد الاستماع وحدك بلا حدّ
+     // للمحاولات، الجلسة والعداد في الواجهة لا يُمسّان؛ إيقاف
+     // القارئ بنفسه وحده ينهي الجلسة.
      if(e==SpeechRecognizer.ERROR_NO_MATCH||e==SpeechRecognizer.ERROR_SPEECH_TIMEOUT
-        ||e==SpeechRecognizer.ERROR_RECOGNIZER_BUSY){restartCorrection();return;}
+        ||e==SpeechRecognizer.ERROR_RECOGNIZER_BUSY||e==SpeechRecognizer.ERROR_CLIENT
+        ||e==SpeechRecognizer.ERROR_AUDIO
+        ||e==SpeechRecognizer.ERROR_TOO_MANY_REQUESTS){restartCorrection();return;}
      if(e==SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS)
       correctionError("لم يُمنح إذن الميكروفون. فعّله من إعدادات التطبيق أو استخدم التجربة اليدوية.");
      else if(e==SpeechRecognizer.ERROR_NETWORK||e==SpeechRecognizer.ERROR_NETWORK_TIMEOUT
         ||e==SpeechRecognizer.ERROR_SERVER)
+      // الواجهة تعيد المحاولة بعده بلا حدّ أيضًا (انقطاع عابر)
       correctionError("تعذّر التعرف الصوتي، تحقق من الاتصال بالإنترنت أو استخدم التجربة اليدوية.");
-     else correctionError("تعذّر التعرف الصوتي على هذا الجهاز. جرّب التجربة اليدوية.");}
+     else correctionError("خدمة التعرف الصوتي غير متاحة على هذا الجهاز. جرّب التجربة اليدوية.");}
    });
   }
   listenCorrection();
@@ -174,15 +252,24 @@ public class Main extends Activity {
   i.putExtra(RecognizerIntent.EXTRA_LANGUAGE,"ar-SA");
   i.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS,true);
   i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS,1);
-  i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS,4000);
-  i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS,3000);
+  i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS,7000);
+  i.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS,5000);
   try{recognizer.startListening(i);}
-  catch(Exception e){correctionError("تعذّر بدء الميكروفون. جرّب التجربة اليدوية.");}
+  catch(Exception e){
+   // بدء متعثر لحظيًا (جلسة سابقة تُغلق/مشغول): إعادة محاولة
+   // بتأخير متدرج بدل إنهاء الجلسة، ما دام القارئ لم يوقفها.
+   restartCorrection();
+  }
  }
  void restartCorrection(){
-  // متابعة الاستماع تلقائيًا حتى يضغط القارئ إيقاف أو يغادر الشاشة
+  // متابعة الاستماع تلقائيًا بلا حدّ حتى يوقفها القارئ بنفسه أو
+  // يتمّ المقطع أو يغادر الشاشة؛ تأخير ٧٠٠ms يتضاعف حتى ٣ ثوانٍ.
   if(!wantCorrection)return;
-  new Handler(Looper.getMainLooper()).postDelayed(()->{if(wantCorrection)listenCorrection();},400);
+  cancelRestart();
+  long delay=Math.min(3000L,700L*(1L<<Math.min(restartTries,3)));
+  if(restartTries<10)restartTries++;
+  restartRunnable=()->{restartRunnable=null;if(wantCorrection)listenCorrection();};
+  restartHandler.postDelayed(restartRunnable,delay);
  }
  // ---- محرك التسميع Golden-Quran/tasmee-engine 0.4.7 (org.goldenquran.tasmee) ----
  // API كما في README والمصدر: TrackedSession.of(context,sura,from,to,text).snapshot()
@@ -269,6 +356,7 @@ public class Main extends Activity {
  }
  void beginTasmee(){
   releaseTasmeeChecker();
+  startTasmeeService(); // المحرك يفتح الميكروفون بنفسه، والخدمة تحميه في الخلفية
   try{
    JSONArray words=pendingWords==null?null:new JSONArray(pendingWords);
    List<?> ayahs=tasmeeSnapshot(pendingSura,pendingFrom,pendingTo,words);
@@ -282,7 +370,9 @@ public class Main extends Activity {
      if("onProgress".equals(name)&&args!=null&&args.length==2)
       tasmeeSend((List<?>)args[0],((Number)args[1]).intValue(),false);
      else if("onComplete".equals(name)&&args!=null&&args.length==1){
-      tasmeeSend((List<?>)args[0],-1,true);wantTasmee=false;releaseTasmeeChecker();}
+      // إتمام المقطع يوقف التسجيل والخدمة وحده (مواصفة عمر السابقة)
+      tasmeeSend((List<?>)args[0],-1,true);wantTasmee=false;releaseTasmeeChecker();
+      stopTasmeeService();}
      else if("onError".equals(name)&&args!=null&&args.length==1)
       tasmeeFail(String.valueOf(args[0]));
      else if("onListening".equals(name))js("correctionTasmeeReady()");
@@ -317,7 +407,7 @@ public class Main extends Activity {
   super.onRequestPermissionsResult(code,perms,results);
   if(code!=7)return;
   if(results.length>0&&results[0]==0){if(wantTasmee)beginTasmee();else beginCorrection();}
-  else if(wantTasmee){wantTasmee=false;
+  else if(wantTasmee){wantTasmee=false;stopTasmeeService();
    js("correctionTasmeeError("+JSONObject.quote("لم يُمنح إذن الميكروفون، فلا يمكن التسميع الصوتي. يمكنك استخدام التجربة اليدوية.")+",false)");}
   else correctionError("لم يُمنح إذن الميكروفون، فلا يمكن التصحيح الصوتي. يمكنك استخدام التجربة اليدوية.");
  }
@@ -329,5 +419,11 @@ public class Main extends Activity {
   }catch(Exception e){msg("اختر ملفًا محليًا متاحًا");}
  }
  public void onBackPressed(){web.evaluateJavascript("back()",s->{if("false".equals(s))finish();});}
- protected void onDestroy(){stop();wantCorrection=false;wantTasmee=false;releaseTasmeeChecker();if(recognizer!=null){recognizer.destroy();recognizer=null;}web.destroy();super.onDestroy();}
+ protected void onDestroy(){
+  stop();wantCorrection=false;wantTasmee=false;cancelRestart();
+  stopTasmeeService();releaseTasmeeChecker();
+  if(tasmeeStopReceiver!=null){try{unregisterReceiver(tasmeeStopReceiver);}catch(Exception ignored){}tasmeeStopReceiver=null;}
+  if(recognizer!=null){recognizer.destroy();recognizer=null;}
+  web.destroy();super.onDestroy();
+ }
 }

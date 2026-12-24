@@ -24,6 +24,22 @@
   var finishedSession = false, restoredResult = false;
   var lastErrors = [], lastStats = null, lastHeardText = '';
   var RESULT_KEY = 'tasmeeLastResultV1';
+  // جلسة الاستماع مستمرة عبر السكوت مهما طال: إعادة تشغيل التعرف بعد
+  // مهلة صمت لا تصفّر العداد ولا النتيجة ولا الموضع، ولا حدّ لعدد
+  // المحاولات؛ الاستماع لا يقف إلا إذا أوقفه القارئ بنفسه، أو أتمّ
+  // المقطع، أو غادر الشاشة، أو رُفض إذن الميكروفون/غابت الخدمة.
+  // التصفير لإعادة الضبط الصريحة أو مقطع جديد فقط.
+  var sessionWanted = false, resumeTimer = null, resumeTries = 0;
+  // تأخير متدرج بين محاولات إعادة الاستماع: ٧٠٠ms تتضاعف حتى ٣ ثوانٍ
+  // كحد أقصى، ويعود للبداية عند وصول أي كلام/نتيجة.
+  function resumeDelay() {
+    return Math.min(3000, 700 * Math.pow(2, Math.min(resumeTries, 3)));
+  }
+  function stopBackgroundService() {
+    if (window.Device && Device.stopTasmeeService) {
+      try { Device.stopTasmeeService(); } catch (e) {}
+    }
+  }
 
   function el(id) { return document.getElementById(id); }
   function buildExpected(sura, from, to) {
@@ -68,7 +84,10 @@
   function arNum(n) {
     return String(n).replace(/\d/g, function (d) { return '٠١٢٣٤٥٦٧٨٩'[d]; });
   }
-  var timerInt = null, timerSec = 0;
+  // العداد بساعة الحائط لا بعدّ النبضات: إن جمّد النظام مؤقّتات
+  // WebView في الخلفية، يلحق العداد بالوقت الحقيقي عند أول نبضة بعدها
+  // بدل أن يتأخر أو يتصفّر.
+  var timerInt = null, timerSec = 0, timerBase = 0, timerStartedAt = 0;
   function fmtTimer() {
     var m = Math.floor(timerSec / 60), sec = timerSec % 60;
     return (m < 10 ? '0' : '') + m + ':' + (sec < 10 ? '0' : '') + sec;
@@ -439,9 +458,12 @@
     try { localStorage.removeItem(RESULT_KEY); } catch (e) {}
   }
   function stopListeningOnly() {
+    sessionWanted = false;
+    if (resumeTimer) { clearTimeout(resumeTimer); resumeTimer = null; }
     if (window.Device && Device.stopTasmee) { try { Device.stopTasmee(); } catch (e) {} }
     if (window.Device && Device.stopCorrection) { try { Device.stopCorrection(); } catch (e) {} }
     if (rec && listening) { try { rec.stop(); } catch (e) {} }
+    stopBackgroundService();
     setLive(false);
   }
   function updateNextSeg() {
@@ -642,7 +664,14 @@
     engineMode = false; engineHeard = false;
   }
   function resetAll() {
-    if (engineMode) { stopEngine(); setLive(false); } // جلسة جديدة تحتاج بدءًا جديدًا
+    sessionWanted = false; resumeTries = 0;
+    if (resumeTimer) { clearTimeout(resumeTimer); resumeTimer = null; }
+    if (engineMode) stopEngine(); // جلسة جديدة تحتاج بدءًا جديدًا
+    setLive(false);
+    if (window.Device && Device.stopCorrection) {
+      try { Device.stopCorrection(); } catch (e) {}
+    }
+    stopBackgroundService();
     accepted = ''; pendingFinal = ''; blocked = -1; passed = {}; attempts = 0;
     heardAny = false; finishedSession = false; restoredResult = false;
     lastRes = null; lastErrors = []; lastStats = null; lastHeardText = '';
@@ -652,7 +681,8 @@
     if (el('corrTajweed')) el('corrTajweed').innerHTML = '';
     renderErrors([], 'اضغط الميكروفون واقرأ من حفظك، وستظهر أخطاؤك مصنفة هنا.');
     renderStats(0, 0, 0, 100, 0);
-    timerSec = 0; if (el('corrTimer')) el('corrTimer').textContent = fmtTimer();
+    timerSec = 0; timerBase = 0; timerStartedAt = 0;
+    if (el('corrTimer')) el('corrTimer').textContent = fmtTimer();
     hideGate();
     el('corrStatus').textContent = tasmee
       ? 'وضع التسميع: النص مخفي. اضغط الميكروفون واقرأ من حفظك.'
@@ -713,15 +743,26 @@
     var b = el('corrMic'); if (b) b.classList.toggle('live', on);
     var card = el('corrMainCard'); if (card) card.classList.toggle('listening', on);
     if (on) {
-      timerSec = 0;
+      // لا تصفير هنا أبدًا: setLive(true) تُستدعى عند كل إعادة تشغيل
+      // للتعرف بعد سكوت، والعداد يكمل من حيث وقف. التصفير في resetAll فقط.
       if (el('corrTimer')) el('corrTimer').textContent = fmtTimer();
-      if (timerInt) clearInterval(timerInt);
+      if (timerInt) return; // العداد شغال أصلًا، يكمل بلا انقطاع
+      timerBase = timerSec;
+      timerStartedAt = Date.now();
       timerInt = setInterval(function () {
-        timerSec++;
+        timerSec = timerBase +
+          Math.floor((Date.now() - timerStartedAt) / 1000);
         if (el('corrTimer')) el('corrTimer').textContent = fmtTimer();
       }, 1000);
       if (timerInt && timerInt.unref) timerInt.unref();
-    } else if (timerInt) { clearInterval(timerInt); timerInt = null; }
+    } else if (timerInt) {
+      // تجميد العداد عند قيمته الحقيقية لحظة الإيقاف الصريح
+      timerSec = timerBase +
+        Math.floor((Date.now() - timerStartedAt) / 1000);
+      timerBase = timerSec; timerStartedAt = 0;
+      clearInterval(timerInt); timerInt = null;
+      if (el('corrTimer')) el('corrTimer').textContent = fmtTimer();
+    }
   }
   var REASONS = { VOWEL: 'حركة قصيرة خاطئة', MADD: 'مدّ ناقص أو مقصّر',
     GHUNNAH: 'غنة ناقصة', QALQALAH: 'قلقلة ناقصة عند الوقف' };
@@ -744,9 +785,11 @@
     });
     if (flat.length !== expected.length) { // اختلاف تقسيم الكلمات: لا تخمين
       stopEngine();
+      sessionWanted = false;
       el('corrStatus').textContent = 'اختلف تقسيم كلمات هذا المقطع عن جدول المحرك، ' +
         'فانتقلنا للتعرف الاحتياطي. اضغط الميكروفون للمتابعة.';
       setLive(false);
+      stopBackgroundService();
       return;
     }
     var states = [], correct = 0, wrong = 0, harakat = 0, position = flat.length;
@@ -841,7 +884,9 @@
       Device.startCorrection();
       return;
     }
+    sessionWanted = false;
     setLive(false);
+    stopBackgroundService();
     el('corrStatus').textContent = heardAny
       ? 'توقف الاستماع. النتيجة أعلاه، واضغط الميكروفون للمتابعة.'
       : message;
@@ -849,34 +894,80 @@
   // يستدعيها جسر أندرويد (Main.java) بنتائج SpeechRecognizer
   window.correctionNativeResult = function (text, isFinal) {
     if (!el('corrPage')) return;
+    if (text && text.trim()) resumeTries = 0;
     evaluate(text, !!isFinal);
   };
   window.correctionNativeReady = function () {
-    if (el('corrStatus')) el('corrStatus').textContent = 'ابدأ القراءة الآن';
+    resumeTries = 0;
+    if (el('corrStatus')) el('corrStatus').textContent =
+      heardAny ? 'أكمل من حيث وقفت…' : 'ابدأ القراءة الآن';
   };
+  // السكوت (أو انقطاع عابر) أنهى جلسة التعرف: نعيد الاستماع وحدنا
+  // بلا حدّ للمحاولات والعداد والنتيجة والموضع كما هم. لا نتوقف إلا
+  // لرفض إذن الميكروفون أو غياب خدمة التعرف أصلًا؛ ما عدا ذلك
+  // (صمت/لا تطابق/مهلة/شبكة/خادم/عميل/صوت) إعادة محاولة دائمة
+  // بتأخير متدرج حتى يوقفها القارئ بنفسه.
+  function autoResume(message) {
+    if (!sessionWanted || finishedSession || !el('corrStatus')) return false;
+    if (message && (message.indexOf('إذن الميكروفون') >= 0 ||
+        message.indexOf('غير متاحة') >= 0 ||
+        message.indexOf('غير متاح') >= 0)) return false;
+    var delay = resumeDelay();
+    resumeTries++;
+    setLive(true); // العداد يكمل أثناء فجوة إعادة التشغيل
+    el('corrStatus').textContent = 'سكتَّ لحظة… أنا سامعك، أكمل من حيث وقفت.';
+    if (resumeTimer) clearTimeout(resumeTimer);
+    resumeTimer = setTimeout(function () {
+      resumeTimer = null;
+      if (!sessionWanted || finishedSession) return;
+      if (window.Device && Device.startCorrection) Device.startCorrection();
+    }, delay);
+    if (resumeTimer && resumeTimer.unref) resumeTimer.unref();
+    return true;
+  }
   window.correctionNativeError = function (message) {
+    if (!el('corrStatus') || finishedSession) {
+      setLive(false); stopBackgroundService(); return;
+    }
+    if (autoResume(message)) return;
+    sessionWanted = false;
     setLive(false);
-    if (!el('corrStatus') || finishedSession) return;
-    // خطأ بعد وصول نتائج (مهلة/إنهاء) لا يلغي نتيجة ناجحة ولا يظهر كتعذّر
+    stopBackgroundService();
+    // خطأ بعد وصول نتائج لا يلغي نتيجة ناجحة ولا يصفّر العداد
     el('corrStatus').textContent = heardAny
-      ? 'توقف الاستماع. النتيجة أعلاه، واضغط الميكروفون للمتابعة.'
+      ? 'توقف الاستماع. نتيجتك وعدادك محفوظان، واضغط الميكروفون للمتابعة من حيث وقفت.'
       : message;
   };
   window.correctionNativeEnd = function () {
+    if (finishedSession) { setLive(false); stopBackgroundService(); return; }
+    if (autoResume('')) return;
+    sessionWanted = false;
     setLive(false);
-    if (finishedSession) return;
+    stopBackgroundService();
     saveResult();
     if (el('corrStatus')) el('corrStatus').textContent =
       'توقف الاستماع. النتيجة محفوظة، واضغط الميكروفون للمتابعة.';
   };
   window.correctionStop = function () {
+    sessionWanted = false;
+    if (resumeTimer) { clearTimeout(resumeTimer); resumeTimer = null; }
+    var wasListening = listening;
+    setLive(false);
     saveResult(); // مغادرة الشاشة لا تضيّع النتيجة
     if (engineMode) stopEngine();
     if (window.Device && Device.stopCorrection) { try { Device.stopCorrection(); } catch (e) {} }
-    if (rec && listening) { try { rec.stop(); } catch (e) {} }
+    if (rec && wasListening) { try { rec.stop(); } catch (e) {} }
+    stopBackgroundService();
     if (errAudio) { try { errAudio.pause(); } catch (e) {} }
     if (verseAudio) { try { verseAudio.pause(); } catch (e) {} }
     listening = false;
+  };
+  // زر «إيقاف» في إشعار الخلفية: إيقاف صريح من القارئ نفسه، فينتهي
+  // الاستماع والخدمة، وتبقى النتيجة والعداد محفوظين للمتابعة.
+  window.correctionStopFromNotification = function () {
+    window.correctionStop();
+    if (el('corrStatus')) el('corrStatus').textContent =
+      'توقف الاستماع. النتيجة محفوظة، واضغط الميكروفون للمتابعة.';
   };
   function groupedWords() {
     var groups = [], lastVerse = -1;
@@ -930,9 +1021,12 @@
   window.correctionMic = function () {
     if (window.Device && (Device.startCorrection || Device.startTasmee)) {
       if (listening) {
+        sessionWanted = false;
+        if (resumeTimer) { clearTimeout(resumeTimer); resumeTimer = null; }
         // إيقاف المحرك يبقي engineMode لقبول حكمه النهائي على آخر مقطع صوتي
         if (engineMode && Device.stopTasmee) { try { Device.stopTasmee(); } catch (e) {} }
         else if (Device.stopCorrection) Device.stopCorrection();
+        stopBackgroundService();
         setLive(false); saveResult();
         el('corrStatus').textContent =
           'توقف الاستماع. النتيجة محفوظة، واضغط الميكروفون للمتابعة.'; return;
@@ -941,6 +1035,7 @@
           (lastRes && lastRes.finished)) {
         clearSavedResult(); resetAll(); // بدء جديد يمحو النتيجة المعروضة
       }
+      sessionWanted = true; resumeTries = 0;
       setLive(true);
       if (tryStartEngine()) {
         el('corrStatus').textContent =
@@ -948,6 +1043,7 @@
         return;
       }
       if (!Device.startCorrection) {
+        sessionWanted = false;
         setLive(false);
         el('corrStatus').textContent =
           'التعرف الصوتي غير متاح في هذه البيئة. جرّب التجربة اليدوية.';
@@ -963,33 +1059,76 @@
         'التعرف الصوتي غير متاح في هذه البيئة. جرّب التجربة اليدوية.';
       return;
     }
-    if (listening) { rec.stop(); saveResult(); return; }
+    if (listening) {
+      sessionWanted = false;
+      if (resumeTimer) { clearTimeout(resumeTimer); resumeTimer = null; }
+      rec.stop(); setLive(false); saveResult(); return;
+    }
     if (finishedSession || restoredResult) { clearSavedResult(); resetAll(); }
-    rec = new SR(); rec.lang = 'ar-SA'; rec.continuous = true; rec.interimResults = true;
-    rec.onresult = function (e) {
-      for (var i = e.resultIndex; i < e.results.length; i++) {
-        evaluate(e.results[i][0].transcript, e.results[i].isFinal);
+    sessionWanted = true; resumeTries = 0;
+    var webFatal = false; // إذن/ميكروفون: رسالة الخطأ تبقى ولا يمحوها onend
+    function startWebRec() {
+      rec = new SR(); rec.lang = 'ar-SA'; rec.continuous = true; rec.interimResults = true;
+      rec.onresult = function (e) {
+        resumeTries = 0;
+        for (var i = e.resultIndex; i < e.results.length; i++) {
+          evaluate(e.results[i][0].transcript, e.results[i].isFinal);
+        }
+      };
+      rec.onstart = function () {
+        el('corrStatus').textContent = heardAny ? 'أكمل من حيث وقفت…' : 'ابدأ القراءة الآن';
+      };
+      rec.onerror = function (e) {
+        if (e.error === 'not-allowed' || e.error === 'service-not-allowed' ||
+            e.error === 'audio-capture') {
+          // إذن مرفوض أو ميكروفون غير متاح: توقف صريح بلا حلقة محاولات
+          webFatal = true;
+          sessionWanted = false; setLive(false);
+          el('corrStatus').textContent =
+            'تعذّر التعرف الصوتي (' + e.error + '). تأكد من إذن الميكروفون والاتصال، أو استخدم الإدخال اليدوي.';
+        }
+        // no-speech/aborted/network: onend يعيد التشغيل وحده بلا تصفير
+        // وبلا حدّ للمحاولات، حتى يوقفه القارئ بنفسه
+      };
+      rec.onend = function () {
+        if (finishedSession) { setLive(false); return; }
+        if (sessionWanted) {
+          var delay = resumeDelay();
+          resumeTries++;
+          setLive(true); // العداد والنتيجة والموضع كما هم عبر السكوت
+          el('corrStatus').textContent = 'سكتَّ لحظة… أنا سامعك، أكمل من حيث وقفت.';
+          if (resumeTimer) clearTimeout(resumeTimer);
+          resumeTimer = setTimeout(function () {
+            resumeTimer = null;
+            if (sessionWanted && !finishedSession) startWebRec();
+          }, delay);
+          if (resumeTimer && resumeTimer.unref) resumeTimer.unref();
+          return;
+        }
+        setLive(false);
+        saveResult();
+        if (!webFatal) el('corrStatus').textContent =
+          'توقف الاستماع. النتيجة محفوظة، واضغط الميكروفون للمتابعة.';
+      };
+      try {
+        rec.start(); setLive(true);
+        el('corrStatus').textContent = 'جارٍ تجهيز الميكروفون… انتظر «ابدأ القراءة»';
+      } catch (err) {
+        // بدء متعثر لحظيًا (جلسة سابقة تُغلق): إعادة محاولة بتأخير
+        // متدرج بدل إيقاف الجلسة، ما دام القارئ لم يوقفها بنفسه
+        if (!sessionWanted || finishedSession) { setLive(false); return; }
+        var retryDelay = resumeDelay();
+        resumeTries++;
+        setLive(true);
+        if (resumeTimer) clearTimeout(resumeTimer);
+        resumeTimer = setTimeout(function () {
+          resumeTimer = null;
+          if (sessionWanted && !finishedSession) startWebRec();
+        }, retryDelay);
+        if (resumeTimer && resumeTimer.unref) resumeTimer.unref();
       }
-    };
-    rec.onstart = function () {
-      el('corrStatus').textContent = 'ابدأ القراءة الآن';
-    };
-    rec.onerror = function (e) {
-      el('corrStatus').textContent = heardAny
-        ? 'توقف الاستماع. النتيجة أعلاه، واضغط الميكروفون للمتابعة.'
-        : 'تعذّر التعرف الصوتي (' + e.error + '). تأكد من إذن الميكروفون والاتصال، أو استخدم الإدخال اليدوي.';
-    };
-    rec.onend = function () {
-      listening = false; el('corrMic').classList.remove('live');
-      if (finishedSession) return;
-      saveResult();
-      el('corrStatus').textContent =
-        'توقف الاستماع. النتيجة محفوظة، واضغط الميكروفون للمتابعة.';
-    };
-    try {
-      rec.start(); listening = true; el('corrMic').classList.add('live');
-      el('corrStatus').textContent = 'جارٍ تجهيز الميكروفون… انتظر «ابدأ القراءة»';
-    } catch (err) { el('corrStatus').textContent = 'تعذّر بدء الميكروفون.'; }
+    }
+    startWebRec();
   };
   window.correctionView = function () {
     var suraOpts = (typeof Q !== 'undefined' ? Q : []).map(function (s, i) {
@@ -1089,7 +1228,7 @@
       'Tasmee model by Golden Quran (github.com/Golden-Quran/tasmee-engine), CC BY-SA 4.0.</p>' +
       '</div>' +
       '<style>' +
-      '.corrwrap{margin:-8px -4px 0;padding:0 14px calc(var(--sab,0px) + 56px);display:flex;flex-direction:column;gap:14px;background:#faf6ec}' +
+      '.corrwrap{margin:-8px -4px 0;padding:0 14px calc(var(--sab,0px) + 170px);display:flex;flex-direction:column;gap:14px;background:#faf6ec}' +
       /* الترويسة الخضراء المنحنية */
       '.corr-hero{position:relative;overflow:hidden;color:#fff;margin:0 -14px;padding:26px 22px 44px;' +
       'background:radial-gradient(circle at 88% 0,rgba(255,236,180,.45),transparent 45%),' +
