@@ -108,11 +108,21 @@
     return 'https://everyayah.com/data/Alafasy_128kbps/' +
       pad(curSura) + pad(verse || curFrom) + '.mp3';
   }
+  function cachedAyahUrl(verse) {
+    if (!window.caches) return Promise.resolve(null);
+    return caches.open('ayah-audio-v1')
+      .then(function (c) { return c.match(verseAudioUrl(verse)); })
+      .then(function (hit) { return hit ? hit.blob() : null; })
+      .then(function (b) { return b ? URL.createObjectURL(b) : null; })
+      .catch(function () { return null; });
+  }
   window.correctionPlayVerse = function (verse) {
     try {
       if (verseAudio && !verseAudio.paused) { verseAudio.pause(); return; }
-      verseAudio = new Audio(verseAudioUrl(verse));
-      verseAudio.play();
+      cachedAyahUrl(verse).then(function (local) {
+        verseAudio = new Audio(local || verseAudioUrl(verse));
+        verseAudio.play();
+      });
     } catch (e) {
       if (window.D && D.listen) D.listen(curSura);
     }
@@ -144,6 +154,11 @@
     errBtn = btn;
     var sources = verseAudioSources(verse), idx = 0;
     label.textContent = '⏳ جارٍ التحميل…';
+    cachedAyahUrl(verse).then(function (local) {
+      if (local) sources.unshift(local);
+      tryNext();
+    });
+    return;
     function tryNext() {
       if (idx >= sources.length) {
         label.textContent = '⚠️ تعذّر التشغيل، تأكد من الإنترنت وحاول مجددًا';
@@ -168,7 +183,6 @@
       var pr = errAudio.play();
       if (pr && pr.catch) pr.catch(function () { tryNext(); });
     }
-    tryNext();
   };
   function renderRules() {
     var box = el('corrRules'); if (!box) return;
