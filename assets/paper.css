@@ -54,7 +54,8 @@ body.dark.reading{background:#171310}
 #ink{font:25px/1.9 ayat,serif;text-align:justify;text-align-last:center;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;overflow-wrap:anywhere;color:#2e2110;position:relative;line-height:0;direction:ltr;isolation:isolate;background:var(--paper);border:1px solid #e8d9b4;border-radius:18px;box-shadow:0 10px 34px rgba(122,84,32,.18)}
 body.dark #ink{color:var(--ink);border-color:var(--line)}
 .facsimile{display:block;width:100%;height:100%;pointer-events:none;-webkit-user-drag:none;border-radius:18px}
-.dark .facsimile{filter:invert(1)}
+/* الوضع الليلي يلوّن الحروف والخلفية صراحة في v19، بلا فلتر عكس
+   كان يجعل الحروف باهتة فوق خلفية كريمية. */
 #ink span[data-id]{cursor:pointer}#ink span.hit{background:var(--focus);border-radius:6px}
 #ink .zone{position:absolute;border-radius:3px}
 #ink .zone.hit{background:rgba(184,134,47,.32);box-shadow:inset 0 0 0 1px var(--gold)}
@@ -531,12 +532,270 @@ nav .navrow svg{width:20px;height:20px}
 
 /* v13 — شريط سفلي متحرك فيه التسميع: مقبض للسحب لأعلى/لأسفل والطي،
    فلا يغطي محتوى التسميع. الرفع بمتغير --nav-lift من reader.js. */
-body:not(.reading) nav{transform:translateY(calc(-1 * var(--nav-lift,0px)))}
-@media (min-width:760px){body:not(.reading) nav{transform:translate(-50%,calc(-1 * var(--nav-lift,0px)))}}
-.navhandle{display:flex;align-items:center;justify-content:center;height:20px;margin:-4px -6px 0;cursor:grab;touch-action:none;-webkit-tap-highlight-color:transparent}
-.navhandle i{display:block;width:52px;height:5px;border-radius:99px;background:#cbb27a}
+/* السحب من جسم الشريط كله: touch-action:none حتى لا يسرق المتصفح
+   الحركة للتمرير، وبلا انتقال أثناء السحب حتى يتبع الإصبع فورًا. */
+nav{touch-action:none}
+nav.navdragging{transition:none!important}
+.navhandle{display:flex;align-items:center;justify-content:center;height:32px;margin:-6px -10px 0;cursor:grab;touch-action:none;-webkit-tap-highlight-color:transparent}
+.navhandle i{display:block;width:72px;height:7px;border-radius:99px;background:#b98f3e;box-shadow:0 1px 3px rgba(93,55,20,.35)}
 body.dark .navhandle i{background:#8a6d2f}
 nav.navcollapsed .homenav{display:none}
 nav.navcollapsed{padding-top:2px;padding-bottom:calc(var(--sab,0px) + 2px)}
 .homenav button{font-size:11px;min-height:42px;padding:4px 0}
 .homenav button svg{width:19px;height:19px}
+
+/* v14 — تصميم عمر الأخضر الزمردي والدهبي بصفحات مصحف المدينة الرسمية:
+   أيقونات صغيرة فوق، شريط سفلي رفيع قابل للسحب والتسميع بميكروفون دهبي
+   في النص، إطار أخضر ودهبي حول الصفحة، ولمسة تخفي الأيقونات فتتمدد
+   الصفحة لطول الشاشة كله ولمسة ثانية ترجعها. */
+body.reading{background:linear-gradient(180deg,#f8f2e2,#f1e6cb)}
+body.dark.reading{background:#10201c}
+.readtop{display:flex;align-items:center;gap:8px}
+.readtop .brand{font-size:17px;color:#075943}
+body.dark .readtop .brand{color:#f0d48a}
+.circle.sm{width:38px;height:38px;min-height:38px;border:1.5px solid #c9a45c;background:rgba(255,250,240,.96);color:#075943;box-shadow:0 3px 10px rgba(93,55,20,.14)}
+.circle.sm svg{width:18px;height:18px}
+body.dark .circle.sm{background:rgba(23,48,42,.96);color:#f0d48a}
+.paper{padding:calc(var(--sat,0px) + 62px) 10px calc(var(--sab,0px) + 122px);transition:padding .38s ease}
+body.reading:not(.chrome) .paper{padding:calc(var(--sat,0px) + 6px) 6px calc(var(--sab,0px) + 6px)}
+#ink{background:#fffdf6;border:2px solid #0a5c43;outline:1.5px solid #c9a45c;outline-offset:3px;border-radius:14px;box-shadow:0 14px 36px rgba(6,56,46,.22);overflow:hidden}
+body.dark #ink{background:#f7efdb}
+/* صفحة المصحف الرسمية مستثناة من قاعدة أيقونات SVG العامة في أول الملف:
+   بلا حدّ (stroke) وبتعبئة رسم المجمع الأصلية، حتى لا تتثخّن الحروف. */
+#ink svg.facsimile{display:block;width:100%;height:100%;stroke:none;fill:#231f20}
+#ink [data-ayah-key]{cursor:pointer}
+#ink [data-ayah-key].hit path{fill:#a5761a}
+#ink [data-ayah-key].flagged path{fill:#0a7a55}
+.pageload{height:100%;display:flex;flex-direction:column;gap:14px;align-items:center;justify-content:center;text-align:center;padding:28px;color:#075943;font-size:15px;line-height:1.8}
+.spinner{width:34px;height:34px;border-radius:50%;border:4px solid #e3d3a4;border-top-color:#0a5c43;animation:spin .9s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.floatcaps{bottom:calc(var(--sab,0px) + 84px);justify-content:space-between}
+.cap.navcap{min-height:40px;padding:6px 16px;font-size:13.5px;color:#075943;border:1.5px solid #c9a45c;background:rgba(255,250,240,.97)}
+.cap.navcap:disabled{opacity:.4}
+.cap.pagecap{border:1.5px solid #c9a45c;background:rgba(255,250,240,.97);color:#075943}
+body.dark .cap.navcap,body.dark .cap.pagecap{background:rgba(23,48,42,.97);color:#f0d48a}
+.readnav button{position:relative}
+.readnav button.on{color:#075943}
+body.dark .readnav button.on{color:#f0d48a}
+.readnav button.micgold{color:#7c5410;font-weight:700}
+.readnav button.micgold svg{width:46px;height:46px;padding:11px;margin:-24px auto 1px;border-radius:50%;background:linear-gradient(180deg,#f0d48a,#c9973a);color:#fff8e6;border:3px solid #fffaf0;box-shadow:0 8px 20px rgba(154,109,31,.45)}
+body.dark .readnav button.micgold{color:#f0d48a}
+body.dark .readnav button.micgold svg{border-color:#17302a}
+nav .readnav{padding-top:2px}
+@media (orientation:landscape) and (max-height:540px){
+ .paper{padding:calc(var(--sat,0px) + 56px) 10px calc(var(--sab,0px) + 116px)}
+ body.reading:not(.chrome) .paper{padding:6px}
+}
+
+/* v15 — التحميلات وأيقونات موحدة خضراء وذهبية */
+.dlcard{border:1.5px solid #d9b45c;background:#fffdf6}
+body.dark .dlcard{background:#17302a}
+.dlhead{display:flex;align-items:center;gap:10px}
+.dlic{width:42px;height:42px;flex:none;border-radius:50%;display:grid;place-items:center;background:linear-gradient(160deg,#0a6b4a,#064e3b);color:#f0d48a;border:1.5px solid #c9a45c}
+.dlic svg{width:21px;height:21px}
+.dlbadge{background:#f3e9d2;color:#7c5410;border:1px solid #d9b45c;border-radius:999px;padding:3px 11px;font-size:12.5px;font-weight:700}
+body.dark .dlbadge{background:#3a2a12;color:#f0d48a}
+.dlcard progress{accent-color:#0a6b4a;height:12px}
+.dlcard button svg{width:17px;height:17px;vertical-align:-3px}
+button.danger{color:#9c3a2b}
+body.dark button.danger{color:#f0a08a}
+nav svg,header svg,.tiles svg,.homenav svg{stroke-width:1.8}
+
+/* v16 — إصلاح شاشة القراءة من سكرين شوت عمر: عنوان في سطر واحد،
+   أيقونات علوية صغيرة، أزرار تنقل مضغوطة في سطر واحد أسفل الصفحة
+   لا تغطي نصها، وشريط سفلي ظاهر بتبويباته الخمسة. */
+.readtop{gap:6px;flex-wrap:nowrap}
+.readtop .brand{font-size:15px;white-space:nowrap;flex:none;line-height:1.2}
+.readtop .grow{flex:1;min-width:0}
+.circle.sm{width:34px;height:34px;min-height:34px;flex:none}
+.circle.sm svg{width:16px;height:16px}
+.paper{padding:calc(var(--sat,0px) + 56px) 10px calc(var(--sab,0px) + 132px)}
+.floatcaps{bottom:calc(var(--sab,0px) + 96px);left:10px;right:10px;gap:6px}
+.cap.navcap,.cap.pagecap{min-height:34px;height:34px;padding:0 12px;font-size:12px;white-space:nowrap;flex:none}
+.cap.pagecap{flex-direction:row;gap:8px}
+.cap.pagecap .prog{width:52px;flex:none}
+.readnav button{font-size:11px;min-height:42px}
+.readnav button svg{width:19px;height:19px}
+.readnav button.micgold svg{width:42px;height:42px;padding:10px;margin:-20px auto 1px}
+
+/* v17 — الصفحة تملأ طول الشاشة: إطار واحد أخضر ودهبي ممتد لطول
+   الشاشة كله، الصفحة الرسمية في وسطه بأكبر عرض ممكن وبنسبتها
+   الأصلية 345×550 بلا تشويه ولا قص، والفراغ فوقها وتحتها يملؤه
+   شريطان زمرديان مزخرفان بنقشة إسلامية خفيفة: اسم السورة والجزء
+   فوق، ورقم الصفحة من 604 تحت، فلا فراغ أبيض في وضع إخفاء
+   الأيقونات. وعند إظهار الأيقونات تحجز حشوة .paper مكانها فوق
+   الإطار وتحته فلا تغطي نص الصفحة. */
+body.reading{background:linear-gradient(180deg,#07402f,#042a1f)}
+body.dark.reading{background:linear-gradient(180deg,#06382c,#031f17)}
+.paper{padding:calc(var(--sat,0px) + 56px) 4px calc(var(--sab,0px) + 132px)}
+body.reading:not(.chrome) .paper{padding:calc(var(--sat,0px) + 4px) 4px calc(var(--sab,0px) + 4px)}
+.pageframe{height:100%;display:flex;flex-direction:column;border:2px solid #0a5c43;outline:1.5px solid #c9a45c;outline-offset:2px;border-radius:16px;overflow:hidden;box-shadow:0 14px 36px rgba(3,32,24,.45);background:repeating-linear-gradient(45deg,rgba(217,180,92,.07) 0 1px,transparent 1px 18px),repeating-linear-gradient(-45deg,rgba(217,180,92,.07) 0 1px,transparent 1px 18px),linear-gradient(160deg,#0a6b4a,#06402f 75%)}
+.paper.zoomed .pageframe{height:auto;overflow:visible}
+.pageband{flex:1 1 0;min-height:34px;display:flex;align-items:center;justify-content:center;gap:10px;position:relative;color:#f0d48a;background:radial-gradient(420px 170px at 50% 50%,rgba(217,180,92,.18),transparent 70%)}
+.pageband.top{border-bottom:2px solid #c9a45c;box-shadow:inset 0 -7px 0 -5px rgba(217,180,92,.55)}
+.pageband.bottom{flex-grow:1.12;border-top:2px solid #c9a45c;box-shadow:inset 0 7px 0 -5px rgba(217,180,92,.55)}
+.paper.zoomed .pageband{flex:none;height:42px}
+.bandcart{display:flex;align-items:center;gap:9px;border:1.5px solid rgba(217,180,92,.9);border-radius:999px;padding:5px 20px;background:rgba(4,43,32,.55);box-shadow:inset 0 0 0 3px rgba(4,43,32,.4),inset 0 0 0 4.5px rgba(217,180,92,.35);white-space:nowrap}
+.bandcart b{font-size:17px;color:#f6dfaa;line-height:1.35}
+.bandcart small{color:#cfe8da;font-size:13px;border-inline-start:1px solid rgba(217,180,92,.55);padding-inline-start:9px}
+.bandorn{color:#d9b45c;font-size:17px;opacity:.9;line-height:1}
+#ink{flex:none;border:0;outline:0;border-radius:0;box-shadow:none}
+@media (max-height:560px){
+ .pageband{min-height:28px}
+ .bandcart{padding:2px 14px}
+ .bandcart b{font-size:14px}
+ .bandcart small{font-size:12px}
+ .bandorn{font-size:14px}
+}
+body.reading .readtop .brand{color:#f6dfaa}
+.bandcart{padding:4px 18px}
+.bandcart b{font-size:16px}
+
+/* v18 — بطلب عمر من فيديو تجربة 1.8: ارتفاع الصفحة نفسها أكبر،
+   بلا شريطين مزخرفين يغطيان الفراغ. الصفحة تتمدد رأسيًا لطول
+   الشاشة كله داخل إطار رفيع أخضر ودهبي، وحجمها ثابت في حالتي
+   الأيقونات؛ الأيقونات والشريط السفلي طبقة عائمة فوقها بحركة
+   ناعمة، فلا تصغر الصفحة ولا تهتز ولا تبان جوانب خضراء. */
+body.reading{background:#f3ead6}
+body.dark.reading{background:#14100a}
+.paper,body.reading:not(.chrome) .paper{padding:calc(var(--sat,0px) + 4px) 4px calc(var(--sab,0px) + 4px);transition:none}
+.pageframe{height:100%;display:flex;flex-direction:column;border:2px solid #0a5c43;outline:1.5px solid #c9a45c;outline-offset:2px;border-radius:14px;overflow:hidden;background:#fffdf6;box-shadow:0 10px 30px rgba(76,44,13,.18)}
+body.dark .pageframe{background:#f7efdb}
+.paper.zoomed .pageframe{height:auto;overflow:visible}
+#ink{flex:none;border:0;outline:0;border-radius:0;box-shadow:none;background:transparent}
+/* اسم السورة والجزء كبسولة واضحة مع الأيقونات بدل عنوان باهت */
+.readtop .pageinfo{flex:none;white-space:nowrap;font-size:13.5px;font-weight:700;color:#075943;background:rgba(255,250,240,.97);border:1.5px solid #c9a45c;border-radius:999px;padding:6px 14px;box-shadow:0 3px 10px rgba(93,55,20,.16);line-height:1.3}
+body.dark .readtop .pageinfo{background:rgba(23,48,42,.97);color:#f0d48a}
+.circle.sm{background:rgba(255,250,240,.97)}
+/* كبسولات التنقل فوق الصفحة وأسفل الشريط السفلي بمسافة واضحة */
+.floatcaps{bottom:calc(var(--sab,0px) + 100px)}
+/* كلمات الشريط السفلي مقروءة ومتباعدة بلا تزاحم في كل الشاشات */
+nav{left:8px;right:8px;padding:8px 8px 6px}
+body.homemode nav{left:0;right:0}
+.homenav{gap:0}
+.homenav button{flex:1 1 0;min-width:0;font-size:11.5px;line-height:1.35;padding:4px 0;white-space:nowrap;letter-spacing:0}
+.homenav button svg{width:20px;height:20px;margin:0 auto 2px}
+.readnav button{font-size:11.5px}
+.readnav button.micgold svg{width:40px;height:40px;padding:9px;margin:-18px auto 1px}
+/* الهيدر في باقي الشاشات له خلفية كريمية فلا يتداخل مع المحتوى
+   أثناء التمرير، وحشوة سفلية كافية حتى لا يغطي الشريط آخر القائمة */
+body:not(.reading):not(.homemode) header{background:linear-gradient(180deg,rgba(250,244,230,.98),rgba(247,241,227,.94));padding-bottom:8px;box-shadow:0 6px 18px rgba(93,55,20,.08)}
+body.dark:not(.reading):not(.homemode) header{background:linear-gradient(180deg,rgba(23,19,16,.98),rgba(23,19,16,.94))}
+main{padding-bottom:calc(var(--sab,0px) + 164px)}
+body.reading main{padding:0}
+body.homemode main{padding:0 0 calc(var(--sab,0px) + 116px)}
+
+/* v19 — بطلب عمر من صور 1.9: وضع ليلي حقيقي مقروء لصفحة المصحف،
+   وهندمة الشريط السفلي (تبويبات متساوية وكلمات متباعدة لا تتلامس)،
+   وأيقونات علوية وكبسولات تنقل أصغر تغطي أقل من أول/آخر سطر.
+   سبب بهتان الليلي كان فلتر invert(1) على رسم الصفحة فوق خلفية
+   كريمية؛ أزيل، والتلوين الليلي صريح: خلفية زمردية غامقة وحروف
+   كريمية فاتحة، بلا أي تغيير في محتوى رسم المجمع. */
+body.dark.reading{background:#081511}
+body.dark .pageframe{background:linear-gradient(180deg,#0e2a21,#0a1f18);border-color:#0a5c43;outline-color:#c9a45c;box-shadow:0 10px 30px rgba(0,0,0,.55)}
+body.dark #ink{background:transparent}
+body.dark #ink svg.facsimile{filter:none;fill:#f5ead0;stroke:none}
+body.dark #ink [data-ayah-key].hit path{fill:#e9c877}
+body.dark #ink [data-ayah-key].flagged path{fill:#35d99a}
+body.dark .pageload{color:#f0d48a}
+body.dark .spinner{border-color:#2c4a3e;border-top-color:#d9b45c}
+/* الشريط السفلي: شبكة 5 أعمدة متساوية تمامًا بعرض الشريط كله،
+   كل تبويب أيقونة فوق وكلمة تحتها في المنتصف داخل عمودها،
+   فلا تتلامس الكلمات أبدًا. عند 360px: العمود 66px وأطول كلمة
+   «الإعدادات» بخط 11px نحو 48px، فيبقى هامش واضح من الجانبين. */
+nav{left:8px;right:8px;padding:6px 6px calc(var(--sab,0px) + 6px);border-radius:24px}
+body.homemode nav{left:8px;right:8px;bottom:calc(var(--sab,0px) + 8px);border-radius:24px;padding:6px 6px calc(var(--sab,0px) + 6px)}
+.navhandle{height:26px;margin:-2px -6px 0}
+.navhandle i{width:64px;height:6px}
+.homenav{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px;width:100%}
+.homenav button{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:3px;min-width:0;min-height:54px;padding:4px 1px 3px;border-radius:16px;background:none;border:0;font-size:11px;line-height:1.3;white-space:nowrap;overflow:hidden}
+.homenav button svg{display:block;width:21px;height:21px;margin:0;flex:none}
+.homenav button .navlabel{display:block;max-width:100%;text-align:center;white-space:nowrap}
+/* مؤشر النشط خلف الأيقونة فقط، لا فوق الكلمة */
+.homenav button.on{background:none;font-weight:700}
+.homenav button.on svg{width:42px;height:27px;padding:3px 10px;border-radius:999px;background:#d9f0e2;box-sizing:border-box}
+body.dark .homenav button.on{background:none}
+body.dark .homenav button.on svg{background:#173d31}
+/* التسميع الدهبي في النص: دائرة مرتفعة قليلًا داخل عمودها،
+   لا تغطي كلمات جيرانها */
+.homenav button.micgold{color:#7c5410;font-weight:700}
+.homenav button.micgold svg{width:40px;height:40px;padding:9px;margin:-16px auto 0;border-radius:50%;background:linear-gradient(180deg,#f0d48a,#c9973a);color:#fff8e6;border:3px solid #fffaf0;box-shadow:0 8px 20px rgba(154,109,31,.45);box-sizing:border-box}
+body.dark .homenav button.micgold{color:#f0d48a}
+body.dark .homenav button.micgold svg{border-color:#17302a}
+.homenav button.micgold.on svg{background:linear-gradient(180deg,#f0d48a,#c9973a)}
+/* أيقونات علوية وكبسولات تنقل أصغر بهدوء */
+.readtop{gap:5px}
+.readtop .pageinfo{font-size:12px;padding:4px 11px}
+.circle.sm{width:30px;height:30px;min-height:30px}
+.circle.sm svg{width:14px;height:14px}
+.floatcaps{bottom:calc(var(--sab,0px) + 96px);left:8px;right:8px;gap:5px}
+.cap.navcap,.cap.pagecap{min-height:30px;height:30px;padding:0 10px;font-size:11.5px}
+.cap.pagecap{gap:7px}
+.cap.pagecap .prog{width:40px}
+
+/* v20 — إصلاح ليلي 1.10 من سكرين شوت عمر: الصفحة غمقت لكن الحروف
+   بقيت غامقة، لأن مسارات الحروف في ملف الصفحة الرسمية الفعلي تحمل
+   لون تعبئتها الغامق بنفسها (fill على كل path) فلا تكسبها قاعدة
+   fill على عنصر svg وحده. التلوين الليلي الآن على مستوى المسار
+   نفسه بـ!important فيكسب أي fill مضمّن، مع بقاء مناطق الآيات
+   الشفافة شفافة، وتمييز المضغوطة/المُعلَّمة بلون مختلف واضح.
+   النهاري كما هو بحروف رسم المجمع الأصلية. */
+body.dark #ink svg.facsimile path,
+body.dark #ink svg.facsimile text,
+body.dark #ink svg.facsimile tspan{fill:#f5ead0!important;stroke:none!important}
+body.dark #ink svg.facsimile path.ayahPolygon{fill-opacity:0!important}
+body.dark #ink svg.facsimile [data-ayah-key].hit path{fill:#e9c877!important}
+body.dark #ink svg.facsimile [data-ayah-key].flagged path{fill:#35d99a!important}
+/* بطلب عمر: دايرة التسميع الدهبية تنزل تحت شوية فتبقى كاملة داخل
+   الشريط السفلي لا مقصوصة عند حافته، ومحاذية لباقي الأيقونات.
+   كانت margin-top:-16px فتخرج فوق جسم الشريط؛ الآن -6px فقط. */
+.homenav button.micgold svg{width:38px;height:38px;padding:8px;margin:-6px auto 0}
+/* كبسولات السابق/التالي/رقم الصفحة فوق الشريط السفلي واضحة لا
+   مغطاة به: الشريط ارتفاعه ~92px وحافته العلوية عند sab+100،
+   فالكبسولات تبدأ عند sab+108 وبطبقة أعلى منه. */
+.floatcaps{bottom:calc(var(--sab,0px) + 108px);z-index:7}
+
+/* v21 — بطلب عمر «خليها الأسود»: خلفية الليلي سوداء صريحة بدل
+   الزمردي الغامق، والحروف الكريمية كما هي، والدهبي والأخضر لمسات
+   فقط في الإطار والأيقونات. الشريط السفلي وكبسولة السورة والأيقونات
+   العلوية وكبسولات التنقل خلفياتها سوداء متناسقة لا بنية. */
+body.dark.reading{background:#000}
+body.dark .pageframe{background:#000;border-color:#0a5c43;outline-color:#c9a45c;box-shadow:0 10px 30px rgba(0,0,0,.7)}
+body.dark nav{background:rgba(0,0,0,.97);border:1px solid rgba(201,164,92,.35);box-shadow:0 14px 38px rgba(0,0,0,.65)}
+body.dark .readtop .pageinfo,body.dark .circle.sm,body.dark .cap.navcap,body.dark .cap.pagecap{background:rgba(0,0,0,.94);color:#f0d48a;border-color:rgba(201,164,92,.75)}
+body.dark .homenav button.micgold svg{border-color:#000}
+body.dark .navhandle i{background:#c9a45c}
+/* كبسولات السابق/التالي/رقم الصفحة: موضعها يُحسب في applyNavPos
+   من ارتفاع الشريط السفلي الفعلي وموضع سحبه، فتبقى فوقه دائمًا
+   واضحة حتى لو سُحب لأعلى؛ وهنا طبقتها أعلى منه وخلفية معتمة. */
+.floatcaps{z-index:8}
+.cap.navcap,.cap.pagecap{box-shadow:0 4px 14px rgba(0,0,0,.35)}
+
+/* v22 — بطلب عمر من سكرين شوت 1.12: «خلي لون الخط ابيض بدل ما هو
+   شبه الذهبي كذا مش ظاهر وبعدين يعني ظبط التنسيق شوي». حروف الليلي
+   أبيض صريح #ffffff على الأسود (وعلامات الآيات أبيض معها لأنها من
+   نفس مسارات الصفحة)، وتمييز المضغوطة دهبي والمُعلَّمة أخضر فاتح
+   كما هو. التنسيق: إطار دهبي رفيع واحد بلا خط أخضر مشتت، هوامش
+   متناسقة حول الصفحة، وألوان الأيقونات والكبسولات والشريط السفلي
+   في الليلي أسود وأبيض ودهبي فقط. النهاري كما هو تمامًا، وتلوين
+   عرض ليلي فقط بلا أي تغيير في محتوى رسم المجمع. */
+body.dark #ink svg.facsimile{fill:#ffffff}
+body.dark #ink svg.facsimile path,
+body.dark #ink svg.facsimile text,
+body.dark #ink svg.facsimile tspan{fill:#ffffff!important;stroke:none!important}
+body.dark #ink svg.facsimile path.ayahPolygon{fill-opacity:0!important}
+body.dark #ink svg.facsimile [data-ayah-key].hit path{fill:#e9c877!important}
+body.dark #ink svg.facsimile [data-ayah-key].flagged path{fill:#35d99a!important}
+body.dark .pageload{color:#ffffff}
+/* إطار أنضف وأرفع: خط دهبي رفيع واحد على الأسود */
+body.dark .pageframe{background:#000;border:1px solid rgba(201,164,92,.55);outline:none;border-radius:16px;box-shadow:none}
+/* هوامش متناسقة من كل الجهات حول الصفحة */
+body.dark.reading .paper,body.dark.reading:not(.chrome) .paper{padding:calc(var(--sat,0px) + 6px) 6px calc(var(--sab,0px) + 6px)}
+/* الأيقونات والكبسولات والشريط: أسود وأبيض ودهبي فقط */
+body.dark .readtop .pageinfo,body.dark .circle.sm,body.dark .cap.navcap,body.dark .cap.pagecap{background:rgba(0,0,0,.94);color:#ffffff;border:1px solid rgba(201,164,92,.55);box-shadow:none}
+body.dark .circle.sm svg,body.dark .cap.navcap svg,body.dark .cap.pagecap svg{color:#ffffff}
+body.dark nav{background:rgba(0,0,0,.97);border:1px solid rgba(201,164,92,.35);box-shadow:none}
+body.dark .homenav button{color:rgba(255,255,255,.82)}
+body.dark .homenav button.on{color:#ffffff}
+body.dark .homenav button.on svg{background:rgba(201,164,92,.22)}
+body.dark .homenav button.micgold{color:#f0d48a}

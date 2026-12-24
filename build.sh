@@ -1,10 +1,8 @@
 #!/usr/bin/env bash
 set -eu
 cd "$(dirname "$0")"
-if [ ! -f assets/madani/page604.png ] || [ ! -f assets/zones.js ]; then
-  python3 -c 'import cairosvg, PIL' 2>/dev/null || python3 -m pip install --user cairosvg Pillow || python3 -m pip install --user --break-system-packages cairosvg Pillow || python3 -m pip install --break-system-packages cairosvg Pillow
-  python3 prepare_pages.py
-fi
+# صفحات المصحف الرسمية تُحمَّل صفحة واحدة عند الحاجة (انظر reader.js)،
+# فلا تُحزم صور الصفحات القديمة ولا مناطقها في APK حتى يبقى حجمه خفيفًا.
 B=${BUILD_TOOLS:-$ANDROID_HOME/build-tools/35.0.0}
 A=${PLATFORM:-$ANDROID_HOME/platforms/android-35/android.jar}
 mkdir -p out/classes
@@ -24,7 +22,11 @@ COROUTINES_VERSION=${COROUTINES_VERSION:-1.11.0}
 ANNOTATIONS_VERSION=${ANNOTATIONS_VERSION:-24.1.0}
 MAVEN_CENTRAL=${MAVEN_CENTRAL:-https://repo1.maven.org/maven2}
 DEX_INPUTS=(out/classes/com/alatta/dawlattilawa/*.class)
-ASSETS_DIR=assets
+mkdir -p out/assets-filtered
+rm -rf out/assets-filtered
+cp -rl assets out/assets-filtered 2>/dev/null || cp -r assets out/assets-filtered
+rm -rf out/assets-filtered/madani out/assets-filtered/zones.js
+ASSETS_DIR=out/assets-filtered
 if [ "$TASMEE_ENGINE" = 1 ]; then
   mkdir -p out/deps
   fetch(){ # fetch <مسار Maven> <ملف محلي> — تخزين مؤقت في out/deps
@@ -52,10 +54,10 @@ if [ "$TASMEE_ENGINE" = 1 ]; then
                "out/deps/kotlin-stdlib-$KOTLIN_VERSION.jar"
                "out/deps/annotations-$ANNOTATIONS_VERSION.jar")
   # أصول مدمجة: أصول التطبيق + assets/tasmee من AAR (روابط صلبة إن أمكن)
-  cp -al assets/. out/assets-merged/ 2>/dev/null || cp -a assets/. out/assets-merged/
+  cp -rl out/assets-filtered/. out/assets-merged/ 2>/dev/null || cp -r out/assets-filtered/. out/assets-merged/
   rm -rf out/assets-merged/tasmee
   mkdir -p out/assets-merged/tasmee
-  cp -a out/tasmee-aar/assets/tasmee/. out/assets-merged/tasmee/
+  cp -r out/tasmee-aar/assets/tasmee/. out/assets-merged/tasmee/
   ASSETS_DIR=out/assets-merged
   # مكتبات أصلية وملفات ServiceLoader (Dispatchers.Main) التي يسقطها d8
   cp -a out/tasmee-aar/jni/. out/apk-lib/lib/

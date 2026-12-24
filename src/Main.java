@@ -27,11 +27,12 @@ public class Main extends Activity {
  // محرك التسميع Golden-Quran/tasmee-engine (اختياري وقت البناء): يُستدعى بالانعكاس
  // حتى يبقى التطبيق قابلًا للبناء والعمل بدونه، فيرجع لتعرف SpeechRecognizer أعلاه.
  Object tasmeeChecker; boolean wantTasmee;
+ volatile boolean dlPause,dlCancel; volatile int dlActive;
  int pendingSura,pendingFrom,pendingTo; String pendingWords;
  SharedPreferences prefs;
  public void onCreate(Bundle b){
   super.onCreate(b); prefs=getSharedPreferences("local",0);
-  for(File f:getFilesDir().listFiles())if(f.getName().endsWith(".part"))f.delete();
+  // ملفات .part تبقى لاستكمال تحميل التلاوة من حيث توقف
   web=new WebView(this); setContentView(web);
   // حشوة WebView لا تحرّك العناصر الثابتة (position:fixed) فكانت الأيقونات
   // تحت شريط الحالة وكبسولة الصفحة خلف شريط التنقل، وenv(safe-area) ترجع
@@ -111,7 +112,7 @@ public class Main extends Activity {
    player.prepareAsync();
   }catch(Exception e){msg("تعذّر تشغيل الصوت");}
  }
- String remote(int n){if(n<1||n>114)throw new IllegalArgumentException();return String.format(Locale.US,"https://server8.mp3quran.net/afs/%03d.mp3",n);}
+ String remote(int n){if(n<1||n>114)throw new IllegalArgumentException();return String.format(Locale.US,"https://cdn.mp3quran.net/audio/mishary-alafasy/r1/%03d.mp3",n);}
  File local(int n){return new File(getFilesDir(),n+".mp3");}
  public class Bridge{
 
@@ -166,17 +167,49 @@ public class Main extends Activity {
   @JavascriptInterface public void listen(int n){if(n>0&&n<=114)runOnUiThread(()->play(saved(n)?Uri.fromFile(local(n)).toString():remote(n)));}
   @JavascriptInterface public void pause(){runOnUiThread(()->{if(ready){if(player.isPlaying()){player.pause();js("statusText('متوقف مؤقتًا')");}else{player.start();js("statusText('جاري التشغيل')");}}});}
   @JavascriptInterface public void end(){runOnUiThread(()->stop());}
-  @JavascriptInterface public void download(int n){if(n<1||n>114)return;new Thread(()->{
-   File tmp=new File(getFilesDir(),n+".part");
-   try{if(!tmp.createNewFile()){msg("التحميل جارٍ أو متوقف، أعد فتح التطبيق إذا لزم");return;}
-    URLConnection c=new URL(remote(n)).openConnection();c.setConnectTimeout(15000);c.setReadTimeout(30000);
-    try(InputStream in=c.getInputStream();OutputStream out=new FileOutputStream(tmp)){
-     byte[] buf=new byte[32768];int len;while((len=in.read(buf))!=-1)out.write(buf,0,len);}
-    if(tmp.length()<4096||(c.getContentLengthLong()>0&&tmp.length()!=c.getContentLengthLong())||!tmp.renameTo(local(n)))throw new IOException();
-    msg("تم حفظ التلاوة");js("refreshSaved()");
-   }catch(Exception e){tmp.delete();msg("تعذّر التحميل");}
+  @JavascriptInterface public long savedSize(int n){return local(n).exists()?local(n).length():0;}
+  @JavascriptInterface public void audioSize(int n){if(n<1||n>114)return;new Thread(()->{
+   try{HttpURLConnection c=(HttpURLConnection)new URL(remote(n)).openConnection();
+    c.setRequestMethod("HEAD");c.setConnectTimeout(10000);c.setReadTimeout(15000);
+    long len=c.getContentLengthLong();c.disconnect();
+    js("window.onAudioSize&&onAudioSize("+n+","+len+")");
+   }catch(Exception ignored){}
   }).start();}
-  @JavascriptInterface public void remove(int n){local(n).delete();}
+  @JavascriptInterface public void pauseDownload(){dlPause=true;}
+  @JavascriptInterface public void cancelDownload(int n){dlCancel=true;dlPause=false;
+   new Thread(()->{try{Thread.sleep(600);}catch(Exception ignored){}
+    new File(getFilesDir(),n+".part").delete();}).start();}
+  @JavascriptInterface public void download(int n){if(n<1||n>114||dlActive==n)return;
+   dlActive=n;dlPause=false;dlCancel=false;
+   new Thread(()->{
+   File tmp=new File(getFilesDir(),n+".part");
+   try{
+    long have=tmp.exists()?tmp.length():0;
+    HttpURLConnection c=(HttpURLConnection)new URL(remote(n)).openConnection();
+    c.setConnectTimeout(15000);c.setReadTimeout(30000);
+    if(have>0)c.setRequestProperty("Range","bytes="+have+"-");
+    int code=c.getResponseCode();
+    boolean append=have>0&&code==206;
+    if(!append)have=0;
+    long total=c.getContentLengthLong()>0?have+c.getContentLengthLong():-1;
+    try(InputStream in=c.getInputStream();OutputStream out=new FileOutputStream(tmp,append)){
+     byte[] buf=new byte[32768];int len;long done=have;int lastPct=-1;
+     while((len=in.read(buf))!=-1){
+      if(dlCancel){out.close();tmp.delete();
+       js("window.onAudioDownload&&onAudioDownload("+n+",'error',0)");return;}
+      if(dlPause){out.flush();
+       js("window.onAudioDownload&&onAudioDownload("+n+",'paused',"+(total>0?(done*100/total):0)+")");return;}
+      out.write(buf,0,len);done+=len;
+      int pct=total>0?(int)(done*100/total):0;
+      if(pct!=lastPct){lastPct=pct;
+       js("window.onAudioDownload&&onAudioDownload("+n+",'progress',"+pct+")");}}}
+    if(tmp.length()<4096||(total>0&&tmp.length()!=total)||!tmp.renameTo(local(n)))throw new IOException();
+    js("window.onAudioDownload&&onAudioDownload("+n+",'done',100)");js("refreshSaved()");
+   }catch(Exception e){
+    js("window.onAudioDownload&&onAudioDownload("+n+",'error',0)");}
+   finally{dlActive=0;}
+  }).start();}
+  @JavascriptInterface public void remove(int n){local(n).delete();new File(getFilesDir(),n+".part").delete();}
   @JavascriptInterface public void pick(int mode){runOnUiThread(()->startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("audio/*"),mode==1?1:2));}
   @JavascriptInterface public void track(int id){String u=prefs.getString("track"+id,null);if(u!=null)runOnUiThread(()->play(u));}
   @JavascriptInterface public void schedule(String data){
